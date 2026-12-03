@@ -17,8 +17,10 @@ from backend.server.game_routes import router as game_router
 from backend.server.stats_routes import router as stats_router
 from backend.server.websocket_endpoint import router as ws_router
 from backend.server.admin import router as admin_router
+from backend.server.cost_routes import router as cost_router
 # Chargé dès le démarrage (moteur de jeu, LiteLLM : quelques secondes) plutôt qu'à la première
 # connexion d'un joueur, qui attendrait sinon devant l'écran d'accueil.
+import backend.ai.cost_tracker  # noqa: F401 — enregistre le callback LiteLLM au démarrage
 import backend.server.game_runner  # noqa: E402,F401
 
 # Configuration des logs pour avoir un suivi propre dans la console
@@ -56,6 +58,7 @@ app.include_router(auth_router)
 app.include_router(game_router)
 app.include_router(stats_router)
 app.include_router(admin_router)
+app.include_router(cost_router)
 
 # --- Page introuvable ------------------------------------------------------------------
 # Une page demandée par le navigateur reçoit la page 404 du jeu ; les routes de l'API

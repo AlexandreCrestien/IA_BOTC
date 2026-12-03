@@ -6,6 +6,7 @@ const USERS_API_URL = "/admin/users";
 const GAMES_API_URL = "/admin/games";
 const REPORTS_API_URL = "/admin/reports";
 const RATINGS_API_URL = "/admin/ratings";
+const COSTS_API_URL = "/admin/costs";
 const STATUS_LABELS = { won: "Victoire", lost: "Défaite", abandoned: "Défaite (abandon)",
                         interrupted: "Interrompue", in_progress: "En cours" };
 const SIDE_LABELS = { good: "Villageois", evil: "Démons" };
@@ -35,6 +36,7 @@ window.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('logout-btn').addEventListener('click', logout);
     document.getElementById('reports-filters').addEventListener('change', renderReports);
+    document.getElementById('costs-reset-btn').addEventListener('click', resetCosts);
     // Raccourcis de l'en-tête (js/section-nav.js) : « Accueil » mis en valeur en haut de la page
     refreshAdminNav = watchSections(document.getElementById('admin-nav'), { activeAtTop: true });
 
@@ -162,7 +164,7 @@ async function fetchAdminData({ silent = false } = {}) {
         `Mis à jour à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
 
     renderDashboard(data);
-    await Promise.all([fetchAccounts(), fetchReports(), fetchRatings()]);
+    await Promise.all([fetchAccounts(), fetchReports(), fetchRatings(), fetchCosts()]);
     refreshAdminNav(); // panneau affiché et sections remplies
 }
 
@@ -837,6 +839,108 @@ function contentToText(content) {
     } catch {
         return String(content);
     }
+}
+
+// ================= COÛTS LLM =================
+
+async function fetchCosts() {
+    let data = null;
+    try {
+        const response = await fetch(COSTS_API_URL);
+        if (response.ok) data = await response.json();
+    } catch (err) {
+        console.error(err);
+    }
+    renderCosts(data);
+}
+
+function renderCosts(data) {
+    if (!data) {
+        document.getElementById('costs-summary').textContent = '';
+        document.getElementById('costs-total-calls').textContent = '—';
+        document.getElementById('costs-total-tokens').textContent = '—';
+        document.getElementById('costs-total-cost').textContent = '—';
+        document.getElementById('costs-total-co2').textContent = '—';
+        document.getElementById('costs-by-profile').innerHTML = emptyLine("Impossible de charger les données.");
+        document.getElementById('costs-by-model').innerHTML = emptyLine("Impossible de charger les données.");
+        document.getElementById('costs-recent').innerHTML = emptyLine("Impossible de charger les données.");
+        return;
+    }
+
+    document.getElementById('costs-summary').textContent =
+        data.total_calls ? `· ${data.total_calls} appel${data.total_calls > 1 ? 's' : ''}` : '';
+    document.getElementById('costs-total-calls').textContent = data.total_calls ?? '0';
+    document.getElementById('costs-total-tokens').textContent =
+        data.total_tokens != null ? formatTokens(data.total_tokens) : '—';
+    document.getElementById('costs-total-cost').textContent =
+        data.total_cost_usd != null ? `$${data.total_cost_usd.toFixed(6)}` : '—';
+    document.getElementById('costs-total-co2').textContent =
+        data.total_co2_g != null ? `${data.total_co2_g.toFixed(2)} g` : '—';
+
+    document.getElementById('costs-by-profile').innerHTML = renderCostsTable(data.by_profile || []);
+    document.getElementById('costs-by-model').innerHTML = renderCostsTable(data.by_model || []);
+    renderCostsRecent(data.recent || []);
+}
+
+function formatTokens(n) {
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} M`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(1)} k`;
+    return String(n);
+}
+
+function renderCostsTable(rows) {
+    if (!rows.length) return emptyLine("Aucun appel enregistré.");
+    return `
+        <table class="admin-table w-full">
+            <thead>
+                <tr><th>Clé</th><th>Appels</th><th>Tokens</th><th>Coût (USD)</th></tr>
+            </thead>
+            <tbody>
+                ${rows.map(r => `
+                    <tr>
+                        <td class="font-mono text-xs">${escapeHtml(r.key)}</td>
+                        <td>${escapeHtml(r.calls)}</td>
+                        <td>${escapeHtml(formatTokens(r.total_tokens))}</td>
+                        <td>${r.cost_usd > 0 ? `$${r.cost_usd.toFixed(6)}` : '<span class="opacity-50">gratuit</span>'}</td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    `;
+}
+
+function renderCostsRecent(calls) {
+    const container = document.getElementById('costs-recent');
+    if (!calls.length) {
+        container.innerHTML = emptyLine("Aucun appel enregistré.");
+        return;
+    }
+    container.innerHTML = calls.map(c => `
+        <div class="history-line">
+            <span class="memory-role mr-2">${escapeHtml(formatDateTime(c.ts))}</span>
+            <span class="memory-content">
+                <span class="font-mono text-xs opacity-80">[${escapeHtml(c.profile)}]</span>
+                <span class="font-semibold ml-1">${escapeHtml(c.model)}</span>
+                <span class="opacity-60 ml-2">${escapeHtml(formatTokens(c.total_tokens))} tokens</span>
+                ${c.cost_usd > 0
+                    ? `<span class="opacity-60 ml-1">· $${c.cost_usd.toFixed(6)}</span>`
+                    : '<span class="opacity-40 ml-1">· gratuit</span>'}
+                <span class="opacity-40 ml-1">· ${c.co2_g.toFixed(2)} g CO₂</span>
+            </span>
+        </div>
+    `).join('');
+}
+
+async function resetCosts() {
+    if (!window.confirm("Remettre à zéro les compteurs de coûts LLM ?")) return;
+    try {
+        const response = await fetch(`${COSTS_API_URL}/reset`, { method: 'POST' });
+        if (response.status === 401) return showLoginScreen("Votre session a expiré. Reconnectez-vous.");
+    } catch (err) {
+        console.error(err);
+        return;
+    }
+    await fetchCosts();
 }
 
 // Les réponses des LLM sont affichées comme du texte, jamais interprétées comme du HTML

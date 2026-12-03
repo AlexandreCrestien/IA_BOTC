@@ -85,6 +85,8 @@
                 <span class="dash-nav-sep" aria-hidden="true">✠</span>
                 <a href="#admin-reports" class="dash-nav-link" data-section="admin-reports">Signalements</a>
                 <span class="dash-nav-sep" aria-hidden="true">✠</span>
+                <a href="#admin-costs" class="dash-nav-link" data-section="admin-costs">Coûts LLM</a>
+                <span class="dash-nav-sep" aria-hidden="true">✠</span>
                 <a href="#admin-game" class="dash-nav-link" data-section="admin-game">Partie</a>
             </nav>
 
@@ -202,6 +204,55 @@
                 <div class="space-y-2">
                     <h3 class="modal-kicker">Commentaires</h3>
                     <div id="ratings-comments" class="flex flex-col gap-3 text-sm"></div>
+                </div>
+            </section>
+
+            <!-- COÛTS LLM : tokens, coût estimé, impact CO₂ depuis le démarrage du serveur -->
+            <section id="admin-costs" class="admin-section rounded-2xl p-6 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="admin-section-title flex-1">Coûts LLM <span id="costs-summary" class="opacity-60 text-base"></span></h2>
+                    <button type="button" id="costs-reset-btn" class="btn-ghost admin-btn">Remettre à zéro</button>
+                </div>
+                <p class="text-xs opacity-60">Tokens consommés, coût estimé et impact CO₂ depuis le démarrage du serveur (ou la dernière remise à zéro). Coût nul pour les offres gratuites (Groq, Gemini AI Studio). Impact CO₂ : ~0,3 gCO₂e / 1 000 tokens, ordre de grandeur.</p>
+
+                <!-- Totaux -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div class="admin-card rounded-xl p-3">
+                        <div class="modal-kicker">Appels</div>
+                        <div id="costs-total-calls" class="font-display text-xl text-gilt">—</div>
+                    </div>
+                    <div class="admin-card rounded-xl p-3">
+                        <div class="modal-kicker">Tokens</div>
+                        <div id="costs-total-tokens" class="font-display text-xl text-gilt">—</div>
+                    </div>
+                    <div class="admin-card rounded-xl p-3">
+                        <div class="modal-kicker">Coût estimé (USD)</div>
+                        <div id="costs-total-cost" class="font-display text-xl text-gilt">—</div>
+                    </div>
+                    <div class="admin-card rounded-xl p-3">
+                        <div class="modal-kicker">CO₂ estimé</div>
+                        <div id="costs-total-co2" class="font-display text-xl text-gilt">—</div>
+                    </div>
+                </div>
+
+                <!-- Par profil et par modèle -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="space-y-2">
+                        <h3 class="modal-kicker">Par profil</h3>
+                        <div id="costs-by-profile" class="overflow-x-auto text-sm"></div>
+                    </div>
+                    <div class="space-y-2">
+                        <h3 class="modal-kicker">Par modèle</h3>
+                        <div id="costs-by-model" class="overflow-x-auto text-sm"></div>
+                    </div>
+                </div>
+
+                <!-- Appels récents -->
+                <div class="space-y-2">
+                    <h3 class="modal-kicker">Appels récents</h3>
+                    <div id="costs-recent" class="admin-scroll max-h-72 overflow-y-auto pr-2 flex flex-col gap-2 text-sm">
+                        <span class="italic opacity-60">Aucun appel enregistré.</span>
+                    </div>
                 </div>
             </section>
 
