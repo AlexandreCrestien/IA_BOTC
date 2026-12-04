@@ -21,7 +21,7 @@ os.environ.setdefault("MAIL_MODE", "console")
 
 # --- 1. Test du tracker seul ------------------------------------------------
 
-from backend.ai.cost_tracker import tracker, _CO2_G_PER_1K, _PRICE_PER_1M  # noqa: E402
+from backend.ai.cost_tracker import tracker, _CO2_G_PER_1K  # noqa: E402
 
 print("=== 1. Test du tracker (callbacks) ===\n")
 
@@ -39,33 +39,45 @@ def _fake_response(model: str, prompt_tokens: int, completion_tokens: int):
     )
 
 
-def simulate_call(profile: str, model: str, prompt_tokens: int, completion_tokens: int):
-    kwargs = {"model": f"{profile}-1"}
+def simulate_call(profile: str, model: str, prompt_tokens: int, completion_tokens: int,
+                  cost_usd: float = 0.0):
+    """Simule un appel LiteLLM avec la structure de métadonnées réelle du Router."""
+    kwargs = {
+        "litellm_params": {
+            "metadata": {
+                "model_group": f"{profile}-1",
+                "hidden_params": {
+                    "litellm_model_name": model,
+                    "response_cost": cost_usd,
+                },
+            }
+        }
+    }
     tracker.log_success_event(kwargs, _fake_response(model, prompt_tokens, completion_tokens),
                               datetime.now(), datetime.now())
 
 
 # Cinq appels simulés (mix fast / capable, gratuits et payants)
 calls = [
-    ("fast",    "gemini/gemini-3.1-flash-lite",                       450, 120),
-    ("fast",    "groq/openai/gpt-oss-20b",                            380,  95),
-    ("capable", "groq/openai/gpt-oss-120b",                           500, 200),
-    ("capable", "openrouter/deepseek/deepseek-v4.1-flash-1017",       600, 150),
-    ("fast",    "openrouter/mistralai/mistral-small-24b-instruct-2501", 300,  80),
+    ("fast",    "gemini/gemini-3.1-flash-lite",                       450, 120, 0.0),
+    ("fast",    "groq/openai/gpt-oss-20b",                            380,  95, 0.0),
+    ("capable", "groq/openai/gpt-oss-120b",                           500, 200, 0.0),
+    ("capable", "openrouter/deepseek/deepseek-v4.1-flash-1017",       600, 150, 0.000432),
+    ("fast",    "openrouter/mistralai/mistral-small-24b-instruct-2501", 300,  80, 0.000085),
 ]
-for profile, model, pt, ct in calls:
-    simulate_call(profile, model, pt, ct)
+for profile, model, pt, ct, cost in calls:
+    simulate_call(profile, model, pt, ct, cost)
 
 snap = tracker.snapshot()
 
 assert snap["total_calls"] == len(calls), f"total_calls = {snap['total_calls']}, attendu {len(calls)}"
 
-expected_tokens = sum(pt + ct for _, _, pt, ct in calls)
+expected_tokens = sum(pt + ct for _, _, pt, ct, _ in calls)
 assert snap["total_tokens"] == expected_tokens, f"tokens = {snap['total_tokens']}, attendu {expected_tokens}"
 
-expected_cost = sum(_PRICE_PER_1M.get(m, 0.0) * (pt + ct) / 1_000_000 for _, m, pt, ct in calls)
-assert abs(snap["total_cost_usd"] - round(expected_cost, 6)) < 1e-9, \
-    f"coût = {snap['total_cost_usd']}, attendu {round(expected_cost, 6)}"
+expected_cost = round(sum(cost for *_, cost in calls), 6)
+assert abs(snap["total_cost_usd"] - expected_cost) < 1e-9, \
+    f"coût = {snap['total_cost_usd']}, attendu {expected_cost}"
 
 expected_co2 = round(expected_tokens / 1000 * _CO2_G_PER_1K, 3)
 assert snap["total_co2_g"] == expected_co2, f"CO₂ = {snap['total_co2_g']}, attendu {expected_co2}"

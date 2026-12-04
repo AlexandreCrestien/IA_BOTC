@@ -42,3 +42,4 @@ class EventType(str, Enum):
     VOTE = "vote"
     NIGHT_ACTION = "night_action"
     ROLE_INFO = "role_info"
+    DAILY_OPINION = "daily_opinion"  # résumé de fin de journée + soupçons, personnel à l'agent

@@ -42,6 +42,13 @@ class FakeAgent:
     async def speak_private(self, partners, opening=False):
         return f"{'ouverture' if opening else 'réponse'} de {self.player_id}"
 
+    async def summarize_day(self, alive_names, turn):
+        return f"[Résumé jour {turn}] Rien à signaler."
+
+    @property
+    def name(self):
+        return self.player_id
+
 
 class FakeHuman:
     """Humain factice : suit une liste de messages privés, puis se tait.

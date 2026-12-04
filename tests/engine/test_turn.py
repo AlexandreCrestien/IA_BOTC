@@ -34,6 +34,13 @@ class FakeAgent:
     async def speak_public(self, optional=False):
         return self.speak
 
+    async def summarize_day(self, alive_names, turn):
+        return f"[Résumé jour {turn}] Rien à signaler."
+
+    @property
+    def name(self):
+        return self.player_id
+
 
 def game(turn=2) -> GameState:
     players = tuple(Player(id=pid, name=NAMES[pid], role=get_role(ROLES[pid])) for pid in NAMES)

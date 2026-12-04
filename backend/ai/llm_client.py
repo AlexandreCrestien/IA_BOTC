@@ -167,13 +167,14 @@ def _simulated_answer[T: BaseModel](schema: type[T], context: dict) -> T:
 
 
 async def ask_llm_json[T: BaseModel](profile: str, messages: list[dict], schema: type[T],
-                                      context: dict | None = None) -> T:
+                                      context: dict | None = None, **kwargs) -> T:
     """Comme ask_llm, mais renvoie un objet Pydantic validé.
 
     context est transmis aux validateurs du schéma (ex. les options légales).
     Si la réponse n'est pas un JSON valide pour le schéma (ou si le modèle refuse),
     on redemande en expliquant l'erreur. Après JSON_ATTEMPTS échecs, ValueError remonte.
     En simulation (SIMULATE_LLM=1), la réponse est tirée au sort parmi les options légales.
+    kwargs (ex. max_tokens) sont transmis à ask_llm et surchargent les valeurs du profil.
     """
     if SIMULATE_LLM and context and "options" in context:
         await asyncio.sleep(CALL_PAUSE_SECONDS)
@@ -184,7 +185,7 @@ async def ask_llm_json[T: BaseModel](profile: str, messages: list[dict], schema:
         return schema.model_validate({name: "Réponse simulée." for name in schema.model_fields})
 
     for attempt in range(1, JSON_ATTEMPTS + 1):
-        text = await ask_llm(profile, messages, response_format={"type": "json_object"})
+        text = await ask_llm(profile, messages, response_format={"type": "json_object"}, **kwargs)
         try:
             return schema.model_validate_json(_strip_code_fences(text), context=context)
         except ValidationError as e:

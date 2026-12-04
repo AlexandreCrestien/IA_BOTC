@@ -14,7 +14,7 @@ import random
 from typing import Optional, Protocol
 
 from backend.ai.agent_whispers import choose_whisper_pair, write_whisper_summaries
-from backend.ai.choices import collect_ai_night_choices, collect_ai_votes
+from backend.ai.choices import collect_ai_night_choices, collect_ai_votes, collect_ai_day_summaries
 from backend.ai.conversations import (
     choose_agent_for_human,
     private_replies,
@@ -265,6 +265,9 @@ async def play_turn(
     if text:
         memory.add_public(EventType.PUBLIC_MESSAGE, human_id, text)
     await _private_channel(discussion, agents, memory, human_id, human, rng)
+
+    # RÉSUMÉ DE JOURNÉE : chaque agent note ses observations et soupçons avant de voter
+    await collect_ai_day_summaries(discussion, agents, memory)
 
     # VOTE : IA en parallèle, puis l'humain (un mort vote par voix d'outre-tombe)
     day_state = discussion.next_phase()

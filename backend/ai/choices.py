@@ -1,10 +1,11 @@
-"""Choix des agents IA pendant un tour (nuit et vote), demandés ensemble.
+"""Choix des agents IA pendant un tour (nuit, vote, résumé de journée), demandés ensemble.
 Les agents parlent en noms ; ces fonctions traduisent en identifiants pour le moteur (backend/engine/turn.py)."""
 import asyncio
 import logging
 from typing import Any, Optional
 
-from backend.models import GameState
+from backend.models import EventType, GameState
+from backend.ai.memory_manager import MemoryManager, game_master
 from backend.rules import legal_actions, night_steps, vote_targets
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,31 @@ async def _vote(agent: Any, state: GameState, player_id: str) -> tuple[Optional[
     except Exception:
         logger.exception("%s n'a pas pu voter", player_id)
         return None, True
+
+
+async def collect_ai_day_summaries(
+    state: GameState,
+    agents: dict[str, Any],
+    memory: MemoryManager,
+) -> None:
+    """Résumé de fin de journée pour chaque agent IA (en parallèle).
+    Chaque agent note ses observations et soupçons ; le texte est stocké dans sa mémoire personnelle.
+    Un agent qui ne répond pas ne reçoit pas de résumé (pas de fallback : ses votes du tour restent valides)."""
+    alive_names = [p.name for p in state.alive_players()]
+    alive_ids = {p.id for p in state.alive_players()}
+    agent_ids = [pid for pid in agents if pid in alive_ids]
+    summaries = await asyncio.gather(
+        *(agents[pid].summarize_day(
+            [n for n in alive_names if n != agents[pid].name],
+            state.turn,
+        ) for pid in agent_ids),
+        return_exceptions=True,
+    )
+    for pid, result in zip(agent_ids, summaries):
+        if isinstance(result, Exception):
+            logger.warning("Résumé du jour de %s impossible : %s", pid, result)
+            continue
+        memory.add_personal(EventType.DAILY_OPINION, game_master, result, pid)
 
 
 async def collect_ai_votes(state: GameState, agents: dict[str, Any],

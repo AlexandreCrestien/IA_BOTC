@@ -51,7 +51,8 @@ async def main():
     already_shown = 0
     for _ in range(MAX_TURNS):
         snap_before = tracker.snapshot()
-        print(f"\n--- Tour {state.turn} (appels avant ce tour : {snap_before['total_calls']}) ---")
+        current_turn = state.turn
+        print(f"\n--- Tour {current_turn} (appels avant ce tour : {snap_before['total_calls']}) ---")
 
         result = await play_turn(state, rng, agents, memory, HUMAN_ID, AutoHumanPort())
 
@@ -65,6 +66,18 @@ async def main():
         for event in messages[already_shown:]:
             print(f"    {memory.name_of(event.author_id)} : {event.content[:120]}")
         already_shown = len(messages)
+
+        # Affiche les résumés de journée (DAILY_OPINION) de chaque agent IA
+        opinions_this_turn = [
+            (pid, e) for pid in [p.id for p in result.state.players if p.id != HUMAN_ID]
+            for e in memory.events_for(pid)
+            if e.type == EventType.DAILY_OPINION and e.turn == current_turn
+        ]
+        if opinions_this_turn:
+            print("  Opinions des agents (DAILY_OPINION) :")
+            for pid, e in opinions_this_turn:
+                name = NAMES.get(pid, pid)
+                print(f"    {name} : {e.content[:200]}")
 
         morts = ", ".join(label(state, p) for p in result.night_deaths) or "personne"
         print(f"  Morts de la nuit : {morts}")
