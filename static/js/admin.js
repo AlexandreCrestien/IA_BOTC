@@ -861,6 +861,8 @@ function renderCosts(data) {
         document.getElementById('costs-total-tokens').textContent = '—';
         document.getElementById('costs-total-cost').textContent = '—';
         document.getElementById('costs-total-co2').textContent = '—';
+        document.getElementById('costs-avg-latency').textContent = '—';
+        document.getElementById('costs-total-duration').textContent = '—';
         document.getElementById('costs-by-profile').innerHTML = emptyLine("Impossible de charger les données.");
         document.getElementById('costs-by-model').innerHTML = emptyLine("Impossible de charger les données.");
         document.getElementById('costs-recent').innerHTML = emptyLine("Impossible de charger les données.");
@@ -876,6 +878,10 @@ function renderCosts(data) {
         data.total_cost_usd != null ? `$${data.total_cost_usd.toFixed(6)}` : '—';
     document.getElementById('costs-total-co2').textContent =
         data.total_co2_g != null ? `${data.total_co2_g.toFixed(2)} g` : '—';
+    document.getElementById('costs-avg-latency').textContent =
+        data.avg_latency_s != null ? `${data.avg_latency_s.toFixed(2)} s` : '—';
+    document.getElementById('costs-total-duration').textContent =
+        data.total_duration_s != null ? formatDuration(data.total_duration_s) : '—';
 
     document.getElementById('costs-by-profile').innerHTML = renderCostsTable(data.by_profile || []);
     document.getElementById('costs-by-model').innerHTML = renderCostsTable(data.by_model || []);
@@ -886,6 +892,12 @@ function formatTokens(n) {
     if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} M`;
     if (n >= 1_000) return `${(n / 1_000).toFixed(1)} k`;
     return String(n);
+}
+
+function formatDuration(s) {
+    if (s >= 3600) return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
+    if (s >= 60) return `${Math.floor(s / 60)}m${String(Math.floor(s % 60)).padStart(2, '0')}s`;
+    return `${s.toFixed(1)} s`;
 }
 
 function renderCostsTable(rows) {
@@ -926,6 +938,9 @@ function renderCostsRecent(calls) {
                     ? `<span class="opacity-60 ml-1">· $${c.cost_usd.toFixed(6)}</span>`
                     : '<span class="opacity-40 ml-1">· gratuit</span>'}
                 <span class="opacity-40 ml-1">· ${c.co2_g.toFixed(2)} g CO₂</span>
+                ${c.latency_s > 0
+                    ? `<span class="opacity-40 ml-1">· ${c.latency_s.toFixed(2)} s</span>`
+                    : ''}
             </span>
         </div>
     `).join('');

@@ -19,11 +19,29 @@ litellm.drop_params = True
 
 JSON_ATTEMPTS = 2
 
-# Limite de débit, pour toute l'application : un appel à la fois, avec une pause après chacun
-# (limites par minute des offres gratuites).
+# Limite de débit, pour toute l'application : un appel à la fois, avec une pause adaptative après chacun.
+# La pause = max(0.1, intervalle_min_provider - durée_réseau) pour respecter les RPM gratuits sans
+# sur-attendre quand l'appel est déjà lent.
 LLM_CONCURRENCY = 1
-CALL_PAUSE_SECONDS = 2.0
+CALL_PAUSE_SECONDS = 2.0  # fallback fixe (simulation ou provider inconnu)
 _llm_slot = asyncio.Semaphore(LLM_CONCURRENCY)
+
+# Intervalle minimum entre appels par fournisseur = 60 s / RPM_max gratuit.
+# Gemini Flash : 15 RPM → 4 s. Groq : 30 RPM mais limite stricte en pratique → 2 s.
+_PROVIDER_MIN_INTERVAL: dict[str, float] = {
+    "gemini":      4.0,   # 15 RPM free tier
+    "groq":        2.0,   # 30 RPM free tier (limite plus stricte en pratique)
+    "openrouter":  3.0,   # variable selon le modèle
+    "mistral":     3.0,   # ~20 RPM sur l'offre gratuite
+}
+_DEFAULT_MIN_INTERVAL = 4.0
+
+
+def _min_interval_for(model: str) -> float:
+    for provider, interval in _PROVIDER_MIN_INTERVAL.items():
+        if provider in model:
+            return interval
+    return _DEFAULT_MIN_INTERVAL
 
 # Ordre de priorité : voir docs/ai.md (Choix des modèles)
 # Mistral en direct (clé MISTRAL_API_KEY) : essai d'un collègue, désactivé. Décommenter les deux lignes
@@ -127,19 +145,24 @@ async def ask_llm(profile: str, messages: list[dict], **kwargs) -> LLMText:
     """Envoie les messages au premier modèle du profil ("fast" ou "capable") et renvoie le texte,
     avec le modèle qui a répondu (LLMText.model).
 
-    Un seul appel à la fois, avec une pause après chacun (voir LLM_CONCURRENCY).
-    Si tous les modèles du profil échouent, l'exception remonte : c'est à l'appelant
-    (l'orchestrateur) de prendre une décision par défaut.
+    Un seul appel à la fois (voir LLM_CONCURRENCY). La pause après chaque appel est adaptative :
+    max(0.1, intervalle_min_provider - durée_réseau), ce qui respecte les RPM gratuits sans
+    sur-attendre quand l'appel était déjà lent. En cas d'échec : pause fixe CALL_PAUSE_SECONDS.
+    Si tous les modèles du profil échouent, l'exception remonte.
     """
     async with _llm_slot:
-        start = time.perf_counter()
+        t0 = time.perf_counter()
         try:
             response = await router.acompletion(model=f"{profile}-1", messages=messages, **kwargs)
-        finally:
+        except Exception:
             await asyncio.sleep(CALL_PAUSE_SECONDS)
+            raise
+        network_s = time.perf_counter() - t0
+        pause_s = CALL_PAUSE_SECONDS if SIMULATE_LLM else max(0.1, _min_interval_for(_model_used(response)) - network_s)
+        await asyncio.sleep(pause_s)
     model = _model_used(response)
-    logger.info("profil=%s modèle=%s durée=%.2fs tokens=%s",
-                profile, model, time.perf_counter() - start, response.usage.total_tokens)
+    logger.info("profil=%s modèle=%s réseau=%.2fs pause=%.2fs tokens=%s",
+                profile, model, network_s, pause_s, response.usage.total_tokens)
     content = response.choices[0].message.content
     if not content:
         # Arrive avec les modèles de raisonnement quand max_tokens est épuisé avant la réponse

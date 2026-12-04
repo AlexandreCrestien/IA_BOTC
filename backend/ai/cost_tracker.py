@@ -24,6 +24,7 @@ class _Call:
     total_tokens: int
     cost_usd: float
     co2_g: float
+    latency_s: float  # durée réseau seule (sans pause de débit)
     ts: str  # ISO 8601
 
 
@@ -85,12 +86,12 @@ class _CostTracker(litellm.CustomLogger):
     # ── Callbacks LiteLLM (synchrone et asynchrone) ──────────────────────────
 
     def log_success_event(self, kwargs, response_obj, start_time, end_time):
-        self._record(kwargs, response_obj)
+        self._record(kwargs, response_obj, start_time, end_time)
 
     async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):
-        self._record(kwargs, response_obj)
+        self._record(kwargs, response_obj, start_time, end_time)
 
-    def _record(self, kwargs, response_obj) -> None:
+    def _record(self, kwargs, response_obj, start_time=None, end_time=None) -> None:
         try:
             model = _extract_model(kwargs, response_obj)
             profile = _extract_profile(kwargs)
@@ -103,10 +104,16 @@ class _CostTracker(litellm.CustomLogger):
 
             co2_g = total_tokens / 1000 * _CO2_G_PER_1K
 
+            if start_time and end_time:
+                latency_s = (end_time - start_time).total_seconds()
+            else:
+                latency_s = 0.0
+
             call = _Call(
                 model=model, profile=profile,
                 prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
                 total_tokens=total_tokens, cost_usd=cost_usd, co2_g=co2_g,
+                latency_s=latency_s,
                 ts=datetime.now(timezone.utc).isoformat(),
             )
             with self._lock:
@@ -133,12 +140,16 @@ class _CostTracker(litellm.CustomLogger):
             _accum(by_model, c.model, c)
             _accum(by_profile, c.profile, c)
 
+        latencies = [c.latency_s for c in calls if c.latency_s > 0]
+        avg_latency_s = sum(latencies) / len(latencies) if latencies else 0.0
+        total_duration_s = sum(latencies)
+
         recent = [
             {
                 "ts": c.ts, "model": c.model, "profile": c.profile,
                 "prompt_tokens": c.prompt_tokens, "completion_tokens": c.completion_tokens,
                 "total_tokens": c.total_tokens, "cost_usd": round(c.cost_usd, 6),
-                "co2_g": round(c.co2_g, 3),
+                "co2_g": round(c.co2_g, 3), "latency_s": round(c.latency_s, 2),
             }
             for c in reversed(calls[-_MAX_RECENT:])
         ]
@@ -150,6 +161,8 @@ class _CostTracker(litellm.CustomLogger):
             "total_completion_tokens": sum(c.completion_tokens for c in calls),
             "total_cost_usd": round(total_cost, 6),
             "total_co2_g": round(total_co2, 3),
+            "avg_latency_s": round(avg_latency_s, 2),
+            "total_duration_s": round(total_duration_s, 1),
             "by_model": _format_groups(by_model),
             "by_profile": _format_groups(by_profile),
             "recent": recent,
