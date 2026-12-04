@@ -110,7 +110,7 @@ class Agent:
             f"de 1 (innocent) à 5 (très suspect) et la raison en 5 mots maximum. "
             f'Réponds en JSON : {{"resume": "...", "suspicions": {{"nom": {{"score": 1-5, "raison": "..."}}...}}}}'
         )
-        result = await ask_llm_json("fast", self._messages(instruction), DaySummary, max_tokens=400)
+        result = await ask_llm_json("fast", self._messages(instruction), DaySummary, max_tokens=400, timeout=20)
         suspicions = "; ".join(
             f"{name} ({data.score}/5 : {data.raison})"
             for name, data in result.suspicions.items()
@@ -120,6 +120,33 @@ class Agent:
         if suspicions:
             text += f" Soupçons : {suspicions}."
         return text
+
+
+    async def summarize_and_vote(self, alive_names: list[str], vote_options: list[str], turn: int) -> tuple[str, str | None]:
+        """Résumé du jour + vote en un seul appel (profil capable).
+        Remplace les deux appels séparés summarize_day + vote, économisant un appel par agent.
+        Renvoie (texte_résumé, cible ou None)."""
+        names_str = ", ".join(alive_names) if alive_names else "personne"
+        options_str = ", ".join(vote_options)
+        instruction = (
+            f"La discussion du jour {turn} est terminée. "
+            f"En 2 phrases maximum, résume ce que tu as observé (comportements suspects, indices, alliances). "
+            f"Puis donne pour chaque joueur vivant ({names_str}) ton niveau de soupçon de 1 (innocent) à 5 (très suspect) et la raison en 5 mots. "
+            f"Enfin, vote pour l'exécution : choix possibles : {options_str}, ou \"{NOBODY}\" si tu ne veux désigner personne. "
+            f'Réponds en JSON : {{"resume": "...", "suspicions": {{"nom": {{"score": 1-5, "raison": "..."}}...}}, "cible": "nom", "raison": "5 mots max"}}.'
+        )
+        result = await ask_llm_json("capable", self._messages(instruction), DaySummaryAndVote,
+                                     context={"options": vote_options + [NOBODY]}, max_tokens=500, timeout=25)
+        suspicions = "; ".join(
+            f"{name} ({data.score}/5 : {data.raison})"
+            for name, data in result.suspicions.items()
+            if name in alive_names
+        )
+        text = f"[Résumé jour {turn}] {result.resume}"
+        if suspicions:
+            text += f" Soupçons : {suspicions}."
+        logger.info("%s (vote) -> %s : %s", self.player_id, result.cible, result.raison)
+        return text, None if result.cible == NOBODY else result.cible
 
 
 NOBODY = "Personne"
@@ -141,6 +168,19 @@ class _Suspicion(BaseModel):
 class DaySummary(BaseModel):
     resume: str
     suspicions: dict[str, _Suspicion]
+
+
+class DaySummaryAndVote(BaseModel):
+    """Schéma fusionné pour summarize_and_vote : résumé + soupçons + vote en un seul appel."""
+    resume: str
+    suspicions: dict[str, _Suspicion]
+    cible: str
+    raison: str
+
+    @field_validator("cible")
+    @classmethod
+    def _check_cible(cls, cible: str, info: ValidationInfo) -> str:
+        return _check_in_options(cible, info)
 
 
 def _is_pass(text: str) -> bool:

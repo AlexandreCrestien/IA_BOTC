@@ -62,29 +62,41 @@ async def _vote(agent: Any, state: GameState, player_id: str) -> tuple[Optional[
         return None, True
 
 
-async def collect_ai_day_summaries(
-    state: GameState,
+async def collect_ai_summaries_and_votes(
+    discussion: GameState,
+    day_state: GameState,
     agents: dict[str, Any],
     memory: MemoryManager,
-) -> None:
-    """Résumé de fin de journée pour chaque agent IA (en parallèle).
-    Chaque agent note ses observations et soupçons ; le texte est stocké dans sa mémoire personnelle.
-    Un agent qui ne répond pas ne reçoit pas de résumé (pas de fallback : ses votes du tour restent valides)."""
-    alive_names = [p.name for p in state.alive_players()]
-    alive_ids = {p.id for p in state.alive_players()}
-    agent_ids = [pid for pid in agents if pid in alive_ids]
-    summaries = await asyncio.gather(
-        *(agents[pid].summarize_day(
-            [n for n in alive_names if n != agents[pid].name],
-            state.turn,
-        ) for pid in agent_ids),
-        return_exceptions=True,
-    )
-    for pid, result in zip(agent_ids, summaries):
-        if isinstance(result, Exception):
-            logger.warning("Résumé du jour de %s impossible : %s", pid, result)
-            continue
-        memory.add_personal(EventType.DAILY_OPINION, game_master, result, pid)
+    failures: Optional[list[str]] = None,
+) -> dict[str, Optional[str]]:
+    """Résumé et vote fusionnés en un seul appel par agent vivant (profil capable).
+    Les agents morts pouvant encore voter font uniquement un appel vote.
+    Économise N appels fast par tour (un par agent vivant) par rapport aux deux fonctions séparées."""
+    alive_names = [p.name for p in discussion.alive_players()]
+    alive_ids = {p.id for p in discussion.alive_players()}
+    can_vote_ids = {p.id for p in day_state.players if p.can_vote}
+
+    async def _do(pid: str):
+        agent = agents[pid]
+        options = [day_state.player(t).name for t in vote_targets(day_state, pid)]
+        try:
+            if pid in alive_ids:
+                summary, vote_name = await agent.summarize_and_vote(
+                    [n for n in alive_names if n != agent.name], options, discussion.turn
+                )
+                memory.add_personal(EventType.DAILY_OPINION, game_master, summary, pid)
+            else:
+                vote_name = await agent.vote(options)
+            return (_id_of(day_state, vote_name) if vote_name else None), False
+        except Exception:
+            logger.exception("%s n'a pas pu résumer/voter", pid)
+            return None, True
+
+    agent_ids = [pid for pid in agents if pid in alive_ids or pid in can_vote_ids]
+    results = await asyncio.gather(*(_do(pid) for pid in agent_ids))
+    if failures is not None:
+        failures.extend(pid for pid, (_, failed) in zip(agent_ids, results) if failed)
+    return {pid: vote for pid, (vote, _) in zip(agent_ids, results)}
 
 
 async def collect_ai_votes(state: GameState, agents: dict[str, Any],

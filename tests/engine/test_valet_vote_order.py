@@ -2,6 +2,7 @@
 donc aucune mention qui révélerait son rôle, et pas d'appel LLM inutile."""
 import asyncio
 
+from backend.ai.memory_manager import MemoryManager
 from backend.engine.turn import _collect_votes
 from backend.models import GameState, Phase, Player
 from backend.rules import get_role
@@ -10,7 +11,7 @@ NAMES = {"h": "Alex", "a": "Ada", "b": "Bob", "c": "Cléo", "v": "Val"}
 ROLES = {"h": "medium", "a": "reaper", "b": "apothecary", "c": "watchman", "v": "valet"}
 
 
-def game(master="a", human_role="medium"):
+def game(master="a", human_role="medium", phase=Phase.DISCUSSION):
     roles = dict(ROLES, h=human_role)
     if human_role == "valet":
         roles["v"] = "inquisitor"
@@ -18,16 +19,35 @@ def game(master="a", human_role="medium"):
     for pid in NAMES:
         links = {"master": master} if roles[pid] == "valet" else {}
         players.append(Player(id=pid, name=NAMES[pid], role=get_role(roles[pid]), links=links))
-    return GameState(turn=2, phase=Phase.VOTE, players=tuple(players))
+    return GameState(turn=2, phase=phase, players=tuple(players))
+
+
+def states(master="a", human_role="medium"):
+    """Retourne (discussion=Phase.DISCUSSION, day_state=Phase.VOTE) pour _collect_votes."""
+    discussion = game(master=master, human_role=human_role, phase=Phase.DISCUSSION)
+    day_state = game(master=master, human_role=human_role, phase=Phase.VOTE)
+    return discussion, day_state
+
+
+def memory():
+    return MemoryManager(list(NAMES), names=NAMES)
 
 
 class Agent:
     def __init__(self, pid, choice, calls):
         self.player_id, self.choice, self.calls = pid, choice, calls
 
+    @property
+    def name(self):
+        return NAMES[self.player_id]
+
     async def vote(self, options):
         self.calls.append(self.player_id)
         return self.choice
+
+    async def summarize_and_vote(self, alive_names, vote_options, turn):
+        self.calls.append(self.player_id)
+        return "Simulé.", self.choice
 
 
 class Human:
@@ -51,16 +71,20 @@ def agents(choices, calls):
 
 def test_ai_valet_not_asked_when_his_master_abstains():
     calls = []
-    votes, _ = asyncio.run(_collect_votes(game(), agents({"a": None, "b": "Cléo", "c": "Bob", "v": "Cléo"}, calls),
-                                          "h", Human()))
+    discussion, day_state = states()
+    votes, _ = asyncio.run(_collect_votes(discussion, day_state,
+                                          agents({"a": None, "b": "Cléo", "c": "Bob", "v": "Cléo"}, calls),
+                                          "h", Human(), memory()))
     assert votes["v"] is None
     assert "v" not in calls  # pas d'appel LLM inutile
 
 
 def test_ai_valet_votes_after_his_master():
     calls = []
-    votes, _ = asyncio.run(_collect_votes(game(), agents({"a": "Cléo", "b": "Cléo", "c": "Bob", "v": "Cléo"}, calls),
-                                          "h", Human()))
+    discussion, day_state = states()
+    votes, _ = asyncio.run(_collect_votes(discussion, day_state,
+                                          agents({"a": "Cléo", "b": "Cléo", "c": "Bob", "v": "Cléo"}, calls),
+                                          "h", Human(), memory()))
     assert votes["v"] == "c"
     assert calls[-1] == "v" and calls.index("a") < calls.index("v")
 
@@ -68,16 +92,20 @@ def test_ai_valet_votes_after_his_master():
 def test_ai_valet_whose_master_is_the_human_waits_for_the_human_vote():
     calls = []
     human = Human(choice="b")
-    votes, _ = asyncio.run(_collect_votes(game(master="h"), agents({"a": None, "b": None, "c": None, "v": "Bob"}, calls),
-                                          "h", human))
+    discussion, day_state = states(master="h")
+    votes, _ = asyncio.run(_collect_votes(discussion, day_state,
+                                          agents({"a": None, "b": None, "c": None, "v": "Bob"}, calls),
+                                          "h", human, memory()))
     assert human.asked and votes["h"] == "b"
     assert votes["v"] == "b"
 
 
 def test_human_valet_is_told_privately_and_not_asked_when_his_master_abstains():
     human = Human(choice="a")
-    votes, _ = asyncio.run(_collect_votes(game(human_role="valet"), agents({"a": None, "b": None, "c": None, "v": None}, []),
-                                          "h", human))
+    discussion, day_state = states(human_role="valet")
+    votes, _ = asyncio.run(_collect_votes(discussion, day_state,
+                                          agents({"a": None, "b": None, "c": None, "v": None}, []),
+                                          "h", human, memory()))
     assert not human.asked
     assert human.blocked_by == "a"
     assert votes["h"] is None
@@ -85,6 +113,8 @@ def test_human_valet_is_told_privately_and_not_asked_when_his_master_abstains():
 
 def test_human_valet_votes_when_his_master_voted():
     human = Human(choice="a")
-    votes, _ = asyncio.run(_collect_votes(game(human_role="valet", master="b"),
-                                          agents({"a": None, "b": "Ada", "c": None, "v": None}, []), "h", human))
+    discussion, day_state = states(human_role="valet", master="b")
+    votes, _ = asyncio.run(_collect_votes(discussion, day_state,
+                                          agents({"a": None, "b": "Ada", "c": None, "v": None}, []),
+                                          "h", human, memory()))
     assert human.asked and votes["h"] == "a"

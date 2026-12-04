@@ -14,7 +14,7 @@ import random
 from typing import Optional, Protocol
 
 from backend.ai.agent_whispers import choose_whisper_pair, write_whisper_summaries
-from backend.ai.choices import collect_ai_night_choices, collect_ai_votes, collect_ai_day_summaries
+from backend.ai.choices import collect_ai_night_choices, collect_ai_votes, collect_ai_summaries_and_votes
 from backend.ai.conversations import (
     choose_agent_for_human,
     private_replies,
@@ -181,27 +181,29 @@ async def _private_channel(
         await whisper  # les deux agents votent en se souvenant de leur conversation
 
 
-async def _collect_votes(state: GameState, agents: dict, human_id: str,
-                         human: HumanPort) -> tuple[dict[str, Optional[str]], list[str]]:
-    """Votes du jour : IA en parallèle, puis l'humain. Les Valets liés à un maître votent ensuite,
-    seulement si leur maître a voté (sinon ils s'abstiennent, sans appel LLM ni demande à l'humain).
+async def _collect_votes(discussion: GameState, day_state: GameState, agents: dict,
+                         human_id: str, human: HumanPort,
+                         memory: MemoryManager) -> tuple[dict[str, Optional[str]], list[str]]:
+    """Votes du jour : résumé + vote en un seul appel IA (collect_ai_summaries_and_votes), puis l'humain.
+    Les Valets liés à un maître votent ensuite, seulement si leur maître a voté.
     Renvoie ({votant: cible ou None}, IA dont le vote a échoué)."""
-    bound = bound_valets(state)
+    bound = bound_valets(day_state)
     failures: list[str] = []
-    answers = await collect_ai_votes(state, {pid: a for pid, a in agents.items() if pid not in bound},
-                                           failures=failures)
-    if state.player(human_id).can_vote and human_id not in bound:
-        answers[human_id] = await human.vote(state, human_id)
+    main_agents = {pid: a for pid, a in agents.items() if pid not in bound}
+    answers = await collect_ai_summaries_and_votes(discussion, day_state, main_agents, memory,
+                                                    failures=failures)
+    if day_state.player(human_id).can_vote and human_id not in bound:
+        answers[human_id] = await human.vote(day_state, human_id)
     for valet_id, master_id in bound.items():
         if answers.get(master_id) is None:
             answers[valet_id] = None  # son maître n'a pas voté : le Valet ne peut pas voter
             if valet_id == human_id:
-                await human.show_valet_blocked(state, master_id)
+                await human.show_valet_blocked(day_state, master_id)
         elif valet_id == human_id:
-            answers[valet_id] = await human.vote(state, human_id)
+            answers[valet_id] = await human.vote(day_state, human_id)
         elif valet_id in agents:
-            answers.update(await collect_ai_votes(state, {valet_id: agents[valet_id]}, failures=failures))
-    await _report_failures(state, human, failures, "vote")
+            answers.update(await collect_ai_votes(day_state, {valet_id: agents[valet_id]}, failures=failures))
+    await _report_failures(day_state, human, failures, "vote")
     return answers, failures
 
 
@@ -266,13 +268,10 @@ async def play_turn(
         memory.add_public(EventType.PUBLIC_MESSAGE, human_id, text)
     await _private_channel(discussion, agents, memory, human_id, human, rng)
 
-    # RÉSUMÉ DE JOURNÉE : chaque agent note ses observations et soupçons avant de voter
-    await collect_ai_day_summaries(discussion, agents, memory)
-
-    # VOTE : IA en parallèle, puis l'humain (un mort vote par voix d'outre-tombe)
+    # RÉSUMÉ + VOTE : résumé du jour et vote fusionnés en un seul appel par agent vivant
     day_state = discussion.next_phase()
     memory.set_moment(day_state.turn, day_state.phase)
-    vote_answers, vote_failures = await _collect_votes(day_state, agents, human_id, human)
+    vote_answers, vote_failures = await _collect_votes(discussion, day_state, agents, human_id, human, memory)
     after_day, votes, executed = play_day(day_state, lambda s, pid: vote_answers.get(pid))
     record_vote(day_state, votes, executed, memory)
     ballots = vote_ballots(day_state, votes)

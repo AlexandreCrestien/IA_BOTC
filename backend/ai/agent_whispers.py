@@ -116,4 +116,4 @@ async def write_whisper_summaries(state: GameState, memory: MemoryManager, pair:
     for pid, other, summary in ((first, second, summaries[0]), (second, first, summaries[1])):
         memory.add_personal(EventType.PRIVATE_SUMMARY, game_master,
                             f"Conversation privée avec {memory.name_of(other)} : {summary}", pid)
-    logger.info("Conversation privée simulée entre %s et %s", first, second)
+    logger.info("Conversation privée entre agents %s et %s terminée", first, second)
