@@ -862,6 +862,13 @@ async function fetchCostHistory() {
     renderCostHistory(result.ok && result.body ? result.body : null);
 }
 
+// Coûts calculés en dollars par LiteLLM, affichés en euros au taux envoyé par le serveur (EUR_PER_USD).
+let eurPerUsd = 0.92;
+
+function formatEur(usd) {
+    return `${(usd * eurPerUsd).toFixed(6)} €`;
+}
+
 function costCard(label, value) {
     return `
         <div class="admin-card rounded-xl p-3">
@@ -880,19 +887,20 @@ function renderCostHistory(data) {
         history.innerHTML = emptyLine("Impossible de charger l'historique.");
         return;
     }
+    if (data.eur_per_usd) eurPerUsd = data.eur_per_usd;
     const avg = data.averages;
     count.textContent = avg.games ? `(${avg.games} partie${avg.games > 1 ? 's' : ''})` : '';
     averages.innerHTML = avg.games ? [
         costCard("Tokens", formatTokens(avg.total_tokens)),
         costCard("Tokens par tour", formatTokens(avg.tokens_per_turn)),
-        costCard("Coût estimé (USD)", `$${avg.cost_usd.toFixed(6)}`),
+        costCard("Coût estimé (EUR)", formatEur(avg.cost_usd)),
         costCard("CO₂ estimé", `${avg.co2_g.toFixed(2)} g`),
         costCard("Appels", String(avg.calls)),
         costCard("Attente des modèles", formatDuration(avg.duration_s)),
     ].join('') : emptyLine("Aucune partie gagnée ou perdue enregistrée.");
     history.innerHTML = data.games.length ? `
         <table class="admin-table w-full">
-            <thead><tr><th>Fin</th><th>Issue</th><th>Tours</th><th>Appels</th><th>Tokens</th><th>Coût (USD)</th><th>CO₂</th><th>Attente</th></tr></thead>
+            <thead><tr><th>Fin</th><th>Issue</th><th>Tours</th><th>Appels</th><th>Tokens</th><th>Coût (EUR)</th><th>CO₂</th><th>Attente</th></tr></thead>
             <tbody>
                 ${data.games.map(g => `
                     <tr>
@@ -901,7 +909,7 @@ function renderCostHistory(data) {
                         <td>${escapeHtml(g.turns)}</td>
                         <td>${escapeHtml(g.calls)}</td>
                         <td>${escapeHtml(formatTokens(g.total_tokens))}</td>
-                        <td>${g.cost_usd > 0 ? `$${g.cost_usd.toFixed(6)}` : '<span class="opacity-50">gratuit</span>'}</td>
+                        <td>${g.cost_usd > 0 ? formatEur(g.cost_usd) : '<span class="opacity-50">gratuit</span>'}</td>
                         <td>${escapeHtml(g.co2_g.toFixed(2))} g</td>
                         <td>${escapeHtml(formatDuration(g.duration_s))}</td>
                     </tr>
@@ -925,6 +933,7 @@ function renderCosts(data) {
         document.getElementById('costs-recent').innerHTML = emptyLine("Impossible de charger les données.");
         return;
     }
+    if (data.eur_per_usd) eurPerUsd = data.eur_per_usd;
 
     document.getElementById('costs-summary').textContent =
         data.total_calls ? `· ${data.total_calls} appel${data.total_calls > 1 ? 's' : ''}` : '';
@@ -932,7 +941,7 @@ function renderCosts(data) {
     document.getElementById('costs-total-tokens').textContent =
         data.total_tokens != null ? formatTokens(data.total_tokens) : '—';
     document.getElementById('costs-total-cost').textContent =
-        data.total_cost_usd != null ? `$${data.total_cost_usd.toFixed(6)}` : '—';
+        data.total_cost_usd != null ? formatEur(data.total_cost_usd) : '—';
     document.getElementById('costs-total-co2').textContent =
         data.total_co2_g != null ? `${data.total_co2_g.toFixed(2)} g` : '—';
     document.getElementById('costs-avg-latency').textContent =
@@ -962,7 +971,7 @@ function renderCostsTable(rows) {
     return `
         <table class="admin-table w-full">
             <thead>
-                <tr><th>Clé</th><th>Appels</th><th>Tokens</th><th>Coût (USD)</th></tr>
+                <tr><th>Clé</th><th>Appels</th><th>Tokens</th><th>Coût (EUR)</th></tr>
             </thead>
             <tbody>
                 ${rows.map(r => `
@@ -970,7 +979,7 @@ function renderCostsTable(rows) {
                         <td class="font-mono text-xs">${escapeHtml(r.key)}</td>
                         <td>${escapeHtml(r.calls)}</td>
                         <td>${escapeHtml(formatTokens(r.total_tokens))}</td>
-                        <td>${r.cost_usd > 0 ? `$${r.cost_usd.toFixed(6)}` : '<span class="opacity-50">gratuit</span>'}</td>
+                        <td>${r.cost_usd > 0 ? formatEur(r.cost_usd) : '<span class="opacity-50">gratuit</span>'}</td>
                     </tr>
                 `).join('')}
             </tbody>
@@ -992,7 +1001,7 @@ function renderCostsRecent(calls) {
                 <span class="font-semibold ml-1">${escapeHtml(c.model)}</span>
                 <span class="opacity-60 ml-2">${escapeHtml(formatTokens(c.total_tokens))} tokens</span>
                 ${c.cost_usd > 0
-                    ? `<span class="opacity-60 ml-1">· $${c.cost_usd.toFixed(6)}</span>`
+                    ? `<span class="opacity-60 ml-1">· ${formatEur(c.cost_usd)}</span>`
                     : '<span class="opacity-40 ml-1">· gratuit</span>'}
                 <span class="opacity-40 ml-1">· ${c.co2_g.toFixed(2)} g CO₂</span>
                 ${c.latency_s > 0

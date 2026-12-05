@@ -118,7 +118,7 @@ Le suivi des coûts (`cost_tracker.py`) mesure chaque appel réussi : modèle qu
 
 À la fin de chaque partie (victoire, défaite, abandon ou interruption, invités compris), ses totaux sont enregistrés en base (`cost_history.py`, table `llm_game_costs`) : tours, appels, tokens, coût, CO₂, temps d'attente des modèles et détail par modèle. Aucune donnée personnelle (ni compte, ni pseudo, ni message) : l'historique est gardé sans limite. Le panel affiche le **coût moyen par partie** (tokens, tokens par tour, coût, CO₂, appels, attente), calculé sur les parties gagnées ou perdues, et les 20 dernières parties.
 
-- **Coût** : estimé par LiteLLM au tarif public de chaque modèle. Avec les clés gratuites (Gemini AI Studio, Groq), rien n'est facturé.
+- **Coût** : estimé par LiteLLM au tarif public de chaque modèle, en dollars, et enregistré tel quel. Le panel l'affiche en euros au taux `EUR_PER_USD` (0,92 par défaut, à ajuster dans le `.env`). Avec les clés gratuites (Gemini AI Studio, Groq), rien n'est facturé.
 - **CO₂** : ordre de grandeur de 0,3 gCO₂e pour 1 000 tokens (hypothèse fixe pour l'inférence dans le cloud, `_CO2_G_PER_1K`).
 
 Optimisations en place :
@@ -143,7 +143,7 @@ Trois versions du code, mesurées le même jour avec `scripts/compare_costs.py` 
 | Tokens reçus par appel | 114 | 129 | 93 |
 | Contexte par appel `fast`, tour 1 → tour 2 | 2 277 → 2 658 (+17 %, 3 appels au tour 2) | 2 447 → 3 239 (+32 %) | 2 486 → 2 780 (+12 %) |
 | Durée de la partie | 37 s | 152 s | 183 s |
-| Coût au tarif public | 0,023 $ | 0,030 $ | 0,030 $ |
+| Coût au tarif public | 0,021 € | 0,028 € | 0,028 € |
 
 Lecture :
 - **La première version consomme moins parce que la partie échoue partiellement.** Elle enchaîne les appels sans aucune pause (et jusqu'à 2 à la fois pour la nuit et le vote) : les offres gratuites refusent des appels (limites par minute), la bascule épuise les modèles, et au tour 2 seuls 3 appels de discussion aboutissent (contre 10 dans les autres versions), une IA ne peut pas voter. Ses chiffres de tokens ne sont donc pas comparables tels quels.
@@ -160,14 +160,16 @@ uv run scripts/compare_costs.py 73ae712 f7505c2 HEAD
 
 ### Budget de tokens : recommandation au client
 
-Mesure de référence : **environ 50 000 tokens par tour** (contexte compris), soit environ 0,015 $ au tarif public de Gemini 3.1 Flash Lite (0,25 $ par million de tokens envoyés, 1,50 $ par million reçus). Avec 6 joueurs, une partie dure le plus souvent 2 à 4 tours.
+Montants en euros au taux de 0,92 € pour 1 $ (décembre 2026) : les fournisseurs publient leurs tarifs en dollars.
+
+Mesure de référence : **environ 50 000 tokens par tour** (contexte compris), soit environ 0,014 € au tarif public de Gemini 3.1 Flash Lite (0,25 $ par million de tokens envoyés, 1,50 $ par million reçus, soit environ 0,23 € et 1,38 €). Avec 6 joueurs, une partie dure le plus souvent 2 à 4 tours : **environ 150 000 tokens en moyenne (3 tours), soit environ 0,04 €**.
 
 Nous recommandons :
-- **un budget de 200 000 tokens par partie** (4 tours), soit environ **0,06 $ par partie** au tarif public, et 0 $ avec les offres gratuites, limitées en nombre de requêtes par minute et par jour ;
-- **un seuil d'alerte à 150 000 tokens** : une partie qui le dépasse est anormalement longue, ou un agent boucle ;
-- à titre d'exemple, **1 000 parties par mois** coûteraient environ **60 $** au tarif public actuel.
+- **un budget de 200 000 tokens par partie**, soit environ **0,05 € par partie** au tarif public (0 € avec les offres gratuites, limitées en nombre de requêtes par minute et par jour). Il couvre une partie longue de 4 tours, au-dessus de la moyenne (150 000 tokens) ;
+- **une alerte quand une partie dépasse ce budget** : elle est anormalement longue (égalités ou protections répétées), ou un agent boucle ;
+- à titre d'exemple, **1 000 parties par mois** coûteraient environ **40 €** en moyenne, et **50 €** au plus si toutes atteignaient le budget, au tarif public actuel.
 
-**Ce montant est à adapter par le client** selon les modèles et les fournisseurs qu'il retiendra en production (les prix vont de quelques centimes à plusieurs dollars par million de tokens), son volume de parties et la marge qu'il vise par partie. Le coût moyen par partie du panel admin (section « Coûts LLM ») permet de vérifier le budget en conditions réelles.
+**Ce montant est à adapter par le client** selon les modèles et les fournisseurs qu'il retiendra en production (les prix vont de quelques centimes à plusieurs euros par million de tokens), son volume de parties et la marge qu'il vise par partie. Le coût moyen par partie du panel admin (section « Coûts LLM ») permet de vérifier le budget en conditions réelles.
 
 ## Limites connues
 

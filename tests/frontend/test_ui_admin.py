@@ -535,6 +535,7 @@ COSTS = {"total_calls": 2, "total_tokens": 2400, "total_prompt_tokens": 2300, "t
                          "completion_tokens": 100, "cost_usd": 0.0}],
          "recent": []}
 HISTORY = {
+    "eur_per_usd": 0.9,
     "averages": {"games": 2, "calls": 40.5, "total_tokens": 61000, "cost_usd": 0.0012, "co2_g": 18.3,
                  "duration_s": 95.0, "turns": 3.5, "tokens_per_turn": 17429},
     "games": [
@@ -567,7 +568,8 @@ def test_costs_show_the_current_game_and_the_history(page, static_url):
     expect(rows.nth(0)).to_contain_text("Victoire")
     expect(rows.nth(0)).to_contain_text("gratuit")
     expect(rows.nth(1)).to_contain_text("Défaite (abandon)")
-    expect(rows.nth(1)).to_contain_text("$0.000400")
+    expect(rows.nth(1)).to_contain_text("0.000360 €")   # 0,0004 $ au taux de 0,9 envoyé par le serveur
+    expect(averages).to_contain_text("0.001080 €")
 
 
 def test_no_game_in_the_cost_history_yet(page, static_url):

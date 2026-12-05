@@ -18,6 +18,7 @@ Installation et lancement : [README](../README.md). Fonctionnalités : [features
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | Base PostgreSQL créée par `docker compose` |
 | `DATABASE_URL` | Adresse de la base. Vide : fichier SQLite `data/lantern_hollow.db` |
 | `TEST_DATABASE_URL` | Facultatif : tests sur PostgreSQL (voir plus bas) |
+| `EUR_PER_USD` | Taux de conversion des coûts LLM (calculés en dollars par LiteLLM) pour leur affichage en euros dans le panel admin. Absent : 0,92 |
 | `SIMULATE_LLM` | `1` : aucun appel aux modèles, réponses tirées au hasard parmi les choix légaux (à passer en ligne de commande) |
 
 Le fichier `.env` n'est jamais commité.

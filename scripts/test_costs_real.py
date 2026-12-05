@@ -14,7 +14,7 @@ os.environ.setdefault("LITELLM_LOG", "ERROR")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 # cost_tracker doit être importé AVANT llm_client pour enregistrer le callback
-from backend.ai.cost_tracker import tracker  # noqa: E402
+from backend.ai.cost_tracker import EUR_PER_USD, tracker  # noqa: E402
 
 from backend.engine.config import AI_NAMES, PERSONALITY_NAMES  # noqa: E402
 from backend.engine.human_port import AutoHumanPort             # noqa: E402
@@ -97,24 +97,24 @@ async def main():
     print(f"  Tokens total     : {snap['total_tokens']:,}")
     print(f"    dont prompt    : {snap['total_prompt_tokens']:,}")
     print(f"    dont complétion: {snap['total_completion_tokens']:,}")
-    print(f"  Coût estimé (USD): ${snap['total_cost_usd']:.6f}")
+    print(f"  Coût estimé (EUR): {snap['total_cost_usd'] * EUR_PER_USD:.6f} €")
     print(f"  CO₂ estimé       : {snap['total_co2_g']:.3f} g")
 
     if snap["by_model"]:
         print("\n  Par modèle :")
         for row in snap["by_model"]:
-            cost_str = f"${row['cost_usd']:.6f}" if row["cost_usd"] > 0 else "gratuit"
+            cost_str = f"{row['cost_usd'] * EUR_PER_USD:.6f} €" if row["cost_usd"] > 0 else "gratuit"
             print(f"    {row['calls']:>2}× {row['key']:<52} {row['total_tokens']:>6} tokens  {cost_str}")
 
     if snap["by_profile"]:
         print("\n  Par profil :")
         for row in snap["by_profile"]:
-            cost_str = f"${row['cost_usd']:.6f}" if row["cost_usd"] > 0 else "gratuit"
+            cost_str = f"{row['cost_usd'] * EUR_PER_USD:.6f} €" if row["cost_usd"] > 0 else "gratuit"
             print(f"    {row['key']:<10} {row['calls']:>2} appels  {row['total_tokens']:>6} tokens  {cost_str}")
 
     print("\n  Derniers appels :")
     for c in snap["recent"][:10]:
-        cost_str = f"${c['cost_usd']:.6f}" if c["cost_usd"] > 0 else "gratuit"
+        cost_str = f"{c['cost_usd'] * EUR_PER_USD:.6f} €" if c["cost_usd"] > 0 else "gratuit"
         print(f"    [{c['profile']:<8}] {c['model']:<48} {c['total_tokens']:>5} tok  {cost_str}  {c['co2_g']:.2f}gCO₂")
 
 

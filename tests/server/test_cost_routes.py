@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.ai.cost_tracker import tracker
+from backend.ai.cost_tracker import EUR_PER_USD, tracker
 from backend.accounts import service
 from backend.db import get_session
 from backend.db.models import utcnow
@@ -36,6 +36,8 @@ def test_admin_reads_the_costs(client):
     data = admin(client).get("/admin/costs").json()
     assert (data["total_calls"], data["total_tokens"]) == (1, 100)
     assert data["by_profile"][0]["key"] == "fast"
+    assert data["eur_per_usd"] == EUR_PER_USD
+    assert admin(client).get("/admin/costs/history").json()["eur_per_usd"] == EUR_PER_USD
 
 
 def test_admin_resets_the_costs(client):
