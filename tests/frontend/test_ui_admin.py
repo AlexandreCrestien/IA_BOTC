@@ -500,7 +500,7 @@ def test_header_shortcuts_scroll_to_sections(page, static_url):
     page.route("**/admin/reports", lambda route: fulfill(route, body=REPORTS))
     login(page, static_url)
     nav = page.locator("#admin-nav")
-    expect(nav.locator(".dash-nav-link")).to_have_text(["Accueil", "Signalements", "Partie"])
+    expect(nav.locator(".dash-nav-link")).to_have_text(["Accueil", "Signalements", "Coûts LLM", "Partie"])
     expect(nav.locator(".dash-nav-link.is-active")).to_have_text("Accueil")  # en haut de la page
 
     nav.locator("a", has_text="Signalements").click()

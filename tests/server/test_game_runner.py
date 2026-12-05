@@ -241,3 +241,19 @@ def test_crash_warns_the_player_and_allows_a_new_game(fake_game):
 @pytest.mark.parametrize("pseudo", ["Zoé", "Jean-Paul", "O'Neil", "O’Neil", "mad_max42", "a" * 20])
 def test_valid_pseudo_accepted(pseudo):
     assert gr.can_join(pseudo) is None
+
+
+def test_cost_counters_restart_at_each_new_game(fake_game):
+    """Panel admin : les coûts LLM affichés sont ceux de la partie en cours."""
+    from backend.ai.cost_tracker import tracker
+
+    async def scenario():
+        tracker._calls.append(object())  # appel d'une partie précédente
+        gr.ensure_started("Alex")
+        await _tick()
+        assert tracker._calls == []
+        current_session().stop()
+    try:
+        asyncio.run(scenario())
+    finally:
+        tracker.reset()

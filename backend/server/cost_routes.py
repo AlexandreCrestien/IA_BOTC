@@ -1,5 +1,5 @@
-"""Routes admin pour le suivi des coûts LLM (tokens, coût estimé, impact CO₂).
-Données en mémoire uniquement, sans base de données."""
+"""Routes admin pour le suivi des coûts LLM (tokens, coût estimé, impact CO₂) de la partie en cours.
+Données en mémoire uniquement, sans base de données ; remises à zéro au lancement de chaque partie."""
 from fastapi import APIRouter, Depends
 
 from backend.ai.cost_tracker import tracker
@@ -10,7 +10,7 @@ router = APIRouter(prefix="/admin/costs", tags=["Coûts LLM"], dependencies=[Dep
 
 @router.get("")
 def get_costs() -> dict:
-    """Statistiques d'utilisation des LLM depuis le démarrage du serveur (ou la dernière remise à zéro)."""
+    """Statistiques d'utilisation des LLM depuis le début de la partie en cours (ou la dernière remise à zéro)."""
     return tracker.snapshot()
 
 

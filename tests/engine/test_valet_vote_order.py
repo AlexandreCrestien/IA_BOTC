@@ -49,6 +49,12 @@ class Agent:
         self.calls.append(self.player_id)
         return "Simulé.", self.choice
 
+    async def summarize_day(self, alive_names, turn):
+        self.calls.append(f"résumé {self.player_id}")
+        if self.choice == "panne":
+            raise RuntimeError("tous les modèles ont échoué")
+        return f"[Résumé jour {turn}] avis de {self.name}"
+
 
 class Human:
     def __init__(self, choice=None):
@@ -69,14 +75,31 @@ def agents(choices, calls):
     return {pid: Agent(pid, choice, calls) for pid, choice in choices.items()}
 
 
-def test_ai_valet_not_asked_when_his_master_abstains():
-    calls = []
+def test_blocked_ai_valet_does_not_vote_but_writes_his_daily_summary():
+    """Son maître s'abstient : pas d'appel de vote pour le Valet, seulement son résumé du jour (soupçons)."""
+    from backend.models import EventType
+    calls, mem = [], memory()
     discussion, day_state = states()
-    votes, _ = asyncio.run(_collect_votes(discussion, day_state,
-                                          agents({"a": None, "b": "Cléo", "c": "Bob", "v": "Cléo"}, calls),
-                                          "h", Human(), memory()))
+    votes, failures = asyncio.run(_collect_votes(discussion, day_state,
+                                                 agents({"a": None, "b": "Cléo", "c": "Bob", "v": "Cléo"}, calls),
+                                                 "h", Human(), mem))
     assert votes["v"] is None
-    assert "v" not in calls  # pas d'appel LLM inutile
+    assert "v" not in calls and "résumé v" in calls  # aucun vote demandé, mais le résumé oui
+    opinions = [e.content for e in mem.events_for("v") if e.type == EventType.DAILY_OPINION]
+    assert opinions == ["[Résumé jour 2] avis de Val"]
+    assert failures == []
+
+
+def test_blocked_ai_valet_whose_summary_fails_just_has_no_summary():
+    """Résumé en échec : la partie continue, sans message au joueur (ce n'est pas un vote)."""
+    from backend.models import EventType
+    calls, mem = [], memory()
+    discussion, day_state = states()
+    votes, failures = asyncio.run(_collect_votes(discussion, day_state,
+                                                 agents({"a": None, "b": "Cléo", "c": "Bob", "v": "panne"}, calls),
+                                                 "h", Human(), mem))
+    assert votes["v"] is None and failures == []
+    assert all(e.type != EventType.DAILY_OPINION for e in mem.events_for("v"))
 
 
 def test_ai_valet_votes_after_his_master():
@@ -118,3 +141,13 @@ def test_human_valet_votes_when_his_master_voted():
                                           agents({"a": None, "b": "Ada", "c": None, "v": None}, []),
                                           "h", human, memory()))
     assert human.asked and votes["h"] == "a"
+
+
+def test_ai_valet_also_writes_his_daily_summary():
+    """Le Valet vote après son maître, mais comme les autres agents : résumé du jour et vote en un seul appel."""
+    from backend.models import EventType
+    calls, mem = [], memory()
+    discussion, day_state = states()
+    asyncio.run(_collect_votes(discussion, day_state, agents({"a": "Cléo", "b": "Cléo", "c": "Bob", "v": "Cléo"}, calls),
+                               "h", Human(), mem))
+    assert [e.type for e in mem.events_for("v") if e.type == EventType.DAILY_OPINION] == [EventType.DAILY_OPINION]

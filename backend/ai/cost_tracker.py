@@ -126,7 +126,7 @@ class _CostTracker(litellm.CustomLogger):
     # ── API publique ──────────────────────────────────────────────────────────
 
     def snapshot(self) -> dict:
-        """Résumé de tous les appels depuis le démarrage (ou la dernière remise à zéro)."""
+        """Résumé de tous les appels depuis la dernière remise à zéro (début de la partie en cours, game_runner.py)."""
         with self._lock:
             calls = list(self._calls)
 

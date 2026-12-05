@@ -307,3 +307,115 @@ def test_ask_llm_returns_the_text_with_the_model_that_answered(monkeypatch, hidd
     text = asyncio.run(llm_client.ask_llm("fast", [{"role": "user", "content": "?"}]))
     assert text == "Bonsoir." and isinstance(text, str)
     assert text.model == expected
+
+
+# --- Résumé du jour et vote, en un seul appel ---------------------------------------------------
+
+def day_reply(cible="bruno", score=4, resume="Bruno accuse sans preuve.", extra=None):
+    suspicions = {"bruno": {"score": score, "raison": "accuse sans preuve"},
+                  "carla": {"score": 2, "raison": "discrète"}}
+    suspicions.update(extra or {})
+    import json
+    return json.dumps({"resume": resume, "suspicions": suspicions, "cible": cible, "raison": "le plus suspect"})
+
+
+def test_summarize_and_vote_returns_the_summary_with_suspicions_and_the_vote(agent, fake_llm):
+    fake_llm.replies = [day_reply()]
+    text, target = asyncio.run(agent.summarize_and_vote(["bruno", "carla"], ["bruno", "carla"], turn=2))
+    assert target == "bruno"
+    assert text.startswith("[Résumé jour 2] Bruno accuse sans preuve.")
+    assert "bruno (4/5 : accuse sans preuve)" in text and "carla (2/5 : discrète)" in text
+
+
+def test_summarize_and_vote_ignores_suspicions_on_players_who_are_not_alive(agent, fake_llm):
+    fake_llm.replies = [day_reply(extra={"zoé": {"score": 5, "raison": "inventée"}})]
+    text, _ = asyncio.run(agent.summarize_and_vote(["bruno", "carla"], ["bruno", "carla"], turn=2))
+    assert "zoé" not in text
+
+
+def test_summarize_and_vote_for_nobody_returns_none(agent, fake_llm):
+    fake_llm.replies = [day_reply(cible=NOBODY)]
+    _, target = asyncio.run(agent.summarize_and_vote(["bruno", "carla"], ["bruno", "carla"], turn=2))
+    assert target is None
+
+
+@pytest.mark.parametrize("bad", [day_reply(cible="zoé"), day_reply(score=7), day_reply(score=0)])
+def test_summarize_and_vote_asks_again_after_an_illegal_answer(agent, fake_llm, bad):
+    """Cible hors des options, ou soupçon hors de 1 à 5 : redemandé, comme un vote seul."""
+    fake_llm.replies = [bad, day_reply()]
+    _, target = asyncio.run(agent.summarize_and_vote(["bruno", "carla"], ["bruno", "carla"], turn=2))
+    assert target == "bruno" and len(fake_llm.calls) == 2
+
+
+def test_summarize_and_vote_gives_up_after_two_illegal_answers(agent, fake_llm):
+    fake_llm.replies = [day_reply(cible="zoé"), day_reply(cible="zoé")]
+    with pytest.raises(ValueError):
+        asyncio.run(agent.summarize_and_vote(["bruno", "carla"], ["bruno", "carla"], turn=2))
+
+
+# --- llm_client : réponse vide, pause par fournisseur, simulation ------------------------------------
+
+@pytest.fixture
+def no_pause(monkeypatch):
+    """Pauses du client LLM enregistrées au lieu d'être attendues."""
+    pauses = []
+
+    async def fake_sleep(seconds):
+        pauses.append(seconds)
+
+    monkeypatch.setattr(llm_client.asyncio, "sleep", fake_sleep)
+    return pauses
+
+
+def scripted_router(monkeypatch, contents, model="gemini/gemini-3.1-flash-lite"):
+    """Le Router renvoie ces contenus l'un après l'autre ; renvoie la liste des arguments reçus."""
+    received = []
+
+    async def fake_acompletion(model_name=None, messages=None, **kwargs):
+        received.append(kwargs)
+        return _response(contents.pop(0), "x", {"litellm_model_name": model})
+
+    monkeypatch.setattr(llm_client.router, "acompletion",
+                        lambda model, messages, **kw: fake_acompletion(model, messages, **kw))
+    return received
+
+
+def test_empty_answer_is_asked_again_once(monkeypatch, no_pause):
+    received = scripted_router(monkeypatch, ["", "Bonsoir."])
+    text = asyncio.run(llm_client.ask_llm("fast", [{"role": "user", "content": "?"}], max_tokens=200))
+    assert text == "Bonsoir." and len(received) == 2
+    assert all("_empty_retry" not in kw for kw in received)  # paramètre interne, jamais envoyé au fournisseur
+    assert all(kw.get("max_tokens") == 200 for kw in received)  # le nouvel essai garde les mêmes paramètres
+
+
+def test_two_empty_answers_raise(monkeypatch, no_pause):
+    received = scripted_router(monkeypatch, ["", ""])
+    with pytest.raises(ValueError):
+        asyncio.run(llm_client.ask_llm("fast", [{"role": "user", "content": "?"}]))
+    assert len(received) == 2  # pas de troisième essai
+
+
+@pytest.mark.parametrize("model, interval", [
+    ("gemini/gemini-3.1-flash-lite", 4.0), ("groq/openai/gpt-oss-20b", 2.0),
+    ("openrouter/deepseek/deepseek-v4.1-flash-1017", 3.0), ("inconnu/modele", 4.0),
+])
+def test_pause_depends_on_the_provider(model, interval):
+    assert llm_client._min_interval_for(model) == interval
+
+
+def test_pause_after_a_call_deducts_the_network_time(monkeypatch, no_pause):
+    """Le temps passé à attendre le fournisseur compte dans l'intervalle à respecter (au moins 0,1 s)."""
+    scripted_router(monkeypatch, ["Bonsoir."], model="groq/openai/gpt-oss-20b")
+    times = iter([10.0, 10.5])  # 0,5 s de réseau
+    monkeypatch.setattr(llm_client.time, "perf_counter", lambda: next(times))
+    asyncio.run(llm_client.ask_llm("fast", [{"role": "user", "content": "?"}]))
+    assert no_pause == [1.5]  # 2 s pour Groq - 0,5 s de réseau
+
+
+def test_simulation_answers_the_summary_and_vote_schema(monkeypatch, no_pause):
+    """Mode simulation (SIMULATE_LLM=1) : une réponse valide pour le schéma fusionné, cible parmi les options."""
+    from backend.ai.agent import DaySummaryAndVote
+    monkeypatch.setattr(llm_client, "SIMULATE_LLM", True)
+    result = asyncio.run(llm_client.ask_llm_json("capable", [], DaySummaryAndVote,
+                                                 context={"options": ["bruno", "carla", NOBODY]}))
+    assert result.cible in ["bruno", "carla", NOBODY] and result.resume

@@ -206,13 +206,13 @@
                 </div>
             </section>
 
-            <!-- COÛTS LLM : tokens, coût estimé, impact CO₂ depuis le démarrage du serveur -->
+            <!-- COÛTS LLM : tokens, coût estimé, impact CO₂ de la partie en cours -->
             <section id="admin-costs" class="admin-section rounded-2xl p-6 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <h2 class="admin-section-title flex-1">Coûts LLM <span id="costs-summary" class="opacity-60 text-base"></span></h2>
                     <button type="button" id="costs-reset-btn" class="btn-ghost admin-btn">Remettre à zéro</button>
                 </div>
-                <p class="text-xs opacity-60">Tokens consommés, coût estimé et impact CO₂ depuis le démarrage du serveur (ou la dernière remise à zéro). Coût nul pour les offres gratuites (Groq, Gemini AI Studio). Impact CO₂ : ~0,3 gCO₂e / 1 000 tokens, ordre de grandeur.</p>
+                <p class="text-xs opacity-60">Tokens consommés, coût estimé et impact CO₂ de la partie en cours : les compteurs repartent de zéro à chaque nouvelle partie (ou avec le bouton). Coût estimé par LiteLLM au tarif public des modèles : avec les clés gratuites (Groq, Gemini AI Studio), rien n'est facturé. Impact CO₂ : ~0,3 gCO₂e / 1 000 tokens, ordre de grandeur.</p>
 
                 <!-- Totaux -->
                 <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">

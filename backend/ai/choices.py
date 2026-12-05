@@ -62,6 +62,21 @@ async def _vote(agent: Any, state: GameState, player_id: str) -> tuple[Optional[
         return None, True
 
 
+async def record_ai_day_summary(discussion: GameState, agent: Any, memory: MemoryManager) -> None:
+    """Résumé du jour seul, sans vote (profil fast) : pour un Valet IA vivant qui ne peut pas voter (son maître
+    n'a pas voté). Il garde ainsi ses soupçons et sa mémoire compressée comme les autres agents.
+    Un échec n'est pas signalé au joueur : ce n'est pas un vote, l'agent n'a simplement pas de résumé ce jour-là."""
+    if not discussion.player(agent.player_id).alive:
+        return  # comme pour les autres agents : un mort ne résume pas sa journée
+    alive_names = [p.name for p in discussion.alive_players() if p.id != agent.player_id]
+    try:
+        summary = await agent.summarize_day(alive_names, discussion.turn)
+    except Exception:
+        logger.exception("%s n'a pas pu résumer sa journée", agent.player_id)
+        return
+    memory.add_personal(EventType.DAILY_OPINION, game_master, summary, agent.player_id)
+
+
 async def collect_ai_summaries_and_votes(
     discussion: GameState,
     day_state: GameState,

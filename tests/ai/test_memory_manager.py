@@ -151,3 +151,45 @@ def test_names_replace_ids_in_context():
 
 def test_name_of_falls_back_to_id():
     assert MemoryManager(["ana"]).name_of("ana") == "ana"
+
+
+# --- Compression : les messages publics d'un jour déjà résumé sortent du contexte --------------------
+
+def day_with_summary(memory, summarized_by="ana"):
+    """Jour 1 : deux messages publics, un message privé, un vote ; résumé du jour pour `summarized_by`. Puis jour 2."""
+    memory.set_moment(1, Phase.DISCUSSION)
+    memory.add_public(EventType.PUBLIC_MESSAGE, "bruno", "Carla ment")
+    memory.add_public(EventType.PUBLIC_MESSAGE, "carla", "Pas du tout")
+    memory.add_private(EventType.PRIVATE_SUMMARY, "ana", "Je te fais confiance", {"bruno"})
+    memory.set_moment(1, Phase.VOTE)
+    memory.add_personal(EventType.DAILY_OPINION, game_master, "[Résumé jour 1] Carla suspecte (4/5)", summarized_by)
+    memory.add_public(EventType.VOTE, game_master, "Votes : Ana → Carla")
+    memory.set_moment(2, Phase.DISCUSSION)
+    memory.add_public(EventType.PUBLIC_MESSAGE, "carla", "Je suis innocente")
+
+
+def test_public_messages_of_a_summarized_day_are_replaced_by_the_summary(memory):
+    day_with_summary(memory)
+    context = memory.context_for("ana")
+    assert "Carla ment" not in context and "Pas du tout" not in context
+    assert "[Résumé jour 1] Carla suspecte (4/5)" in context
+
+
+def test_compression_keeps_private_messages_votes_and_the_following_days(memory):
+    day_with_summary(memory)
+    context = memory.context_for("ana")
+    assert "Je te fais confiance" in context    # privé : gardé
+    assert "Votes : Ana → Carla" in context      # vote : gardé
+    assert "Je suis innocente" in context        # jour 2, pas encore résumé : gardé
+
+
+def test_compression_only_applies_to_the_player_who_wrote_the_summary(memory):
+    day_with_summary(memory, summarized_by="ana")
+    assert "Carla ment" in memory.context_for("bruno")  # pas de résumé pour bruno (ex. son IA a échoué)
+    assert "[Résumé jour 1]" not in memory.context_for("bruno")
+
+
+def test_summaries_stay_in_the_memory_itself(memory):
+    """La compression ne touche que le texte du prompt : l'historique complet reste (panel admin)."""
+    day_with_summary(memory)
+    assert "Carla ment" in contents(memory.events_for("ana"))

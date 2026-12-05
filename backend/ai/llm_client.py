@@ -43,29 +43,29 @@ def _min_interval_for(model: str) -> float:
             return interval
     return _DEFAULT_MIN_INTERVAL
 
-# Ordre de priorité : voir docs/ai.md (Choix des modèles)
+# Ordre de priorité (voir docs/ai.md, Choix des modèles) : les modèles gratuits d'abord, puis ceux d'OpenRouter,
+# payants, en dernier recours. En déploiement, le client choisira ses propres modèles.
 # Mistral en direct (clé MISTRAL_API_KEY) : essai d'un collègue, désactivé. Décommenter les deux lignes
 # « mistral/mistral-small-latest » ci-dessous pour le remettre en tête (et ajouter la clé au .env).
 FAST_MODELS = [
     # "mistral/mistral-small-latest",
     "gemini/gemini-3.1-flash-lite",
     "groq/openai/gpt-oss-20b",
-    "openrouter/mistralai/mistral-small-24b-instruct-2501",
     "groq/openai/gpt-oss-120b",
+    "openrouter/mistralai/mistral-small-24b-instruct-2501",
     "openrouter/meta-llama/llama-3.1-8b-instruct",
     "openrouter/mistralai/mistral-nemo",
 ]
 
 CAPABLE_MODELS = [
     # "mistral/mistral-small-latest",
-    # Gemini en premier : JSON valide fiable. Groq gpt-oss-120b en dernier : échoue souvent sur JSON.
-    "gemini/gemini-3.1-flash-lite",
+    "gemini/gemini-3.1-flash-lite",   # JSON fiable, rapide
+    "groq/openai/gpt-oss-20b",        # rapide ; autre fournisseur que le n° 1 (si Gemini sature)
+    "gemini/gemini-3.5-flash-lite",   # bonnes réponses, mais lent (jusqu'à ~23 s aux tests) : après Groq 20b
+    "groq/openai/gpt-oss-120b",       # réponses souvent inadaptées (JSON) : dernier des gratuits
     "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "openrouter/z-ai/glm-5.3-flash",
     "openrouter/xiaomi/mimo-v2.6-flash",
-    "gemini/gemini-3.5-flash-lite",
-    "groq/openai/gpt-oss-20b",
-    "groq/openai/gpt-oss-120b",
 ]
 
 PROFILES = {
