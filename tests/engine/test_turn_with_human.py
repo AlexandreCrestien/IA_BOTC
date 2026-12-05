@@ -42,6 +42,16 @@ class FakeAgent:
     async def speak_private(self, partners, opening=False):
         return f"{'ouverture' if opening else 'réponse'} de {self.player_id}"
 
+    async def summarize_day(self, alive_names, turn):
+        return f"[Résumé jour {turn}] Rien à signaler."
+
+    async def summarize_and_vote(self, alive_names, vote_options, turn):
+        return f"[Résumé jour {turn}] Rien à signaler.", None
+
+    @property
+    def name(self):
+        return self.player_id
+
 
 class FakeHuman:
     """Humain factice : suit une liste de messages privés, puis se tait.
@@ -291,6 +301,9 @@ class BrokenAgent(FakeAgent):
         raise RuntimeError("tous les modèles ont échoué")
 
     async def vote(self, options):
+        raise RuntimeError("tous les modèles ont échoué")
+
+    async def summarize_and_vote(self, alive_names, vote_options, turn):
         raise RuntimeError("tous les modèles ont échoué")
 
     async def speak_public(self, optional=False):

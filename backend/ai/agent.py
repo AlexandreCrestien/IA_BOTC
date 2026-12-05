@@ -56,7 +56,7 @@ class Agent:
                 " ou une réponse à quelqu'un qui s'adresse à toi."
                 f" Sinon, réponds exactement : {PASS}"
             )
-        text = await ask_llm("fast", self._messages(instruction))
+        text = await ask_llm("fast", self._messages(instruction), max_tokens=200)
         if optional and _is_pass(text):
             return None
         return text
@@ -73,7 +73,7 @@ class Agent:
             instruction = (
                 f"Tu es en conversation privée avec {names}. Réponds-leur par un seul message court (2 phrases maximum), sans préfixe ni guillemets."
             )
-        return await ask_llm("fast", self._messages(instruction))
+        return await ask_llm("fast", self._messages(instruction), max_tokens=200)
 
     async def night_action(self, options: list[str], number_of_targets: int = 1, situation: str = "") -> list[str]:
         """Choix de nuit selon le pouvoir du rôle."""
@@ -84,7 +84,8 @@ class Agent:
             f"{prefix}C'est la nuit. Utilise ton pouvoir : choisis {number_of_targets} joueur(s) parmi : {', '.join(options)}. Réponds uniquement en JSON : {{\"cibles\": [\"nom\", ...], \"raison\": \"pourquoi, en 5 mots maximum\"}}."
         )
         result = await ask_llm_json("capable", self._messages(instruction), NightAction,
-                                     context={"options": options, "number_of_targets": number_of_targets})
+                                     context={"options": options, "number_of_targets": number_of_targets},
+                                     max_tokens=100)
         logger.info("%s (nuit) -> %s : %s", self.player_id, result.cibles, result.raison)
         return result.cibles
 
@@ -94,12 +95,92 @@ class Agent:
             f"Phase de jour. Veux-tu voter pour qu'un joueur soit exécuté ? Choix possibles : {', '.join(options)}, ou \"{NOBODY}\" si tu ne veux désigner personne pour l'instant. Réponds uniquement en JSON : {{\"cible\": \"nom\", \"raison\": \"pourquoi, en 5 mots maximum\"}}."
         )
         result = await ask_llm_json("capable", self._messages(instruction), Vote,
-                                     context={"options": options + [NOBODY]})
+                                     context={"options": options + [NOBODY]}, max_tokens=100)
         logger.info("%s (vote) -> %s : %s", self.player_id, result.cible, result.raison)
         return None if result.cible == NOBODY else result.cible
 
+    async def summarize_day(self, alive_names: list[str], turn: int) -> str:
+        """Résumé de la journée en cours et soupçons sur les joueurs vivants.
+        Stocké dans la mémoire personnelle de l'agent pour orienter ses votes futurs."""
+        names_str = ", ".join(alive_names) if alive_names else "personne"
+        instruction = (
+            f"La discussion du jour {turn} est terminée. "
+            f"En 2 phrases maximum, résume ce que tu as observé aujourd'hui (comportements suspects, indices, alliances). "
+            f"Puis donne pour chaque joueur vivant ({names_str}) ton niveau de soupçon "
+            f"de 1 (innocent) à 5 (très suspect) et la raison en 5 mots maximum. "
+            f'Réponds en JSON : {{"resume": "...", "suspicions": {{"nom": {{"score": 1-5, "raison": "..."}}...}}}}'
+        )
+        result = await ask_llm_json("fast", self._messages(instruction), DaySummary, max_tokens=400, timeout=20)
+        suspicions = "; ".join(
+            f"{name} ({data.score}/5 : {data.raison})"
+            for name, data in result.suspicions.items()
+            if name in alive_names
+        )
+        text = f"[Résumé jour {turn}] {result.resume}"
+        if suspicions:
+            text += f" Soupçons : {suspicions}."
+        return text
+
+
+    async def summarize_and_vote(self, alive_names: list[str], vote_options: list[str], turn: int) -> tuple[str, str | None]:
+        """Résumé du jour + vote en un seul appel (profil capable).
+        Remplace les deux appels séparés summarize_day + vote, économisant un appel par agent.
+        Renvoie (texte_résumé, cible ou None)."""
+        names_str = ", ".join(alive_names) if alive_names else "personne"
+        options_str = ", ".join(vote_options)
+        instruction = (
+            f"La discussion du jour {turn} est terminée. "
+            f"En 2 phrases maximum, résume ce que tu as observé (comportements suspects, indices, alliances). "
+            f"Puis donne pour chaque joueur vivant ({names_str}) ton niveau de soupçon de 1 (innocent) à 5 (très suspect) et la raison en 5 mots. "
+            f"Enfin, vote pour l'exécution : choix possibles : {options_str}, ou \"{NOBODY}\" si tu ne veux désigner personne. "
+            f'Réponds en JSON : {{"resume": "...", "suspicions": {{"nom": {{"score": 1-5, "raison": "..."}}...}}, "cible": "nom", "raison": "5 mots max"}}.'
+        )
+        result = await ask_llm_json("capable", self._messages(instruction), DaySummaryAndVote,
+                                     context={"options": vote_options + [NOBODY]}, max_tokens=500, timeout=25)
+        suspicions = "; ".join(
+            f"{name} ({data.score}/5 : {data.raison})"
+            for name, data in result.suspicions.items()
+            if name in alive_names
+        )
+        text = f"[Résumé jour {turn}] {result.resume}"
+        if suspicions:
+            text += f" Soupçons : {suspicions}."
+        logger.info("%s (vote) -> %s : %s", self.player_id, result.cible, result.raison)
+        return text, None if result.cible == NOBODY else result.cible
+
+
 NOBODY = "Personne"
 PASS = "PASSE"  # réponse d'un agent qui ne veut pas parler
+
+
+class _Suspicion(BaseModel):
+    score: int
+    raison: str
+
+    @field_validator("score")
+    @classmethod
+    def _check_score(cls, v: int) -> int:
+        if not 1 <= v <= 5:
+            raise ValueError(f"score doit être entre 1 et 5, pas {v}")
+        return v
+
+
+class DaySummary(BaseModel):
+    resume: str
+    suspicions: dict[str, _Suspicion]
+
+
+class DaySummaryAndVote(BaseModel):
+    """Schéma fusionné pour summarize_and_vote : résumé + soupçons + vote en un seul appel."""
+    resume: str
+    suspicions: dict[str, _Suspicion]
+    cible: str
+    raison: str
+
+    @field_validator("cible")
+    @classmethod
+    def _check_cible(cls, cible: str, info: ValidationInfo) -> str:
+        return _check_in_options(cible, info)
 
 
 def _is_pass(text: str) -> bool:

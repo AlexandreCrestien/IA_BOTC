@@ -19,11 +19,29 @@ litellm.drop_params = True
 
 JSON_ATTEMPTS = 2
 
-# Limite de débit, pour toute l'application : un appel à la fois, avec une pause après chacun
-# (limites par minute des offres gratuites).
+# Limite de débit, pour toute l'application : un appel à la fois, avec une pause adaptative après chacun.
+# La pause = max(0.1, intervalle_min_provider - durée_réseau) pour respecter les RPM gratuits sans
+# sur-attendre quand l'appel est déjà lent.
 LLM_CONCURRENCY = 1
-CALL_PAUSE_SECONDS = 2.0
+CALL_PAUSE_SECONDS = 2.0  # fallback fixe (simulation ou provider inconnu)
 _llm_slot = asyncio.Semaphore(LLM_CONCURRENCY)
+
+# Intervalle minimum entre appels par fournisseur = 60 s / RPM_max gratuit.
+# Gemini Flash : 15 RPM → 4 s. Groq : 30 RPM mais limite stricte en pratique → 2 s.
+_PROVIDER_MIN_INTERVAL: dict[str, float] = {
+    "gemini":      4.0,   # 15 RPM free tier
+    "groq":        2.0,   # 30 RPM free tier (limite plus stricte en pratique)
+    "openrouter":  3.0,   # variable selon le modèle
+    "mistral":     3.0,   # ~20 RPM sur l'offre gratuite
+}
+_DEFAULT_MIN_INTERVAL = 4.0
+
+
+def _min_interval_for(model: str) -> float:
+    for provider, interval in _PROVIDER_MIN_INTERVAL.items():
+        if provider in model:
+            return interval
+    return _DEFAULT_MIN_INTERVAL
 
 # Ordre de priorité : voir docs/ai.md (Choix des modèles)
 # Mistral en direct (clé MISTRAL_API_KEY) : essai d'un collègue, désactivé. Décommenter les deux lignes
@@ -40,13 +58,14 @@ FAST_MODELS = [
 
 CAPABLE_MODELS = [
     # "mistral/mistral-small-latest",
-    "groq/openai/gpt-oss-120b",
+    # Gemini en premier : JSON valide fiable. Groq gpt-oss-120b en dernier : échoue souvent sur JSON.
     "gemini/gemini-3.1-flash-lite",
     "openrouter/deepseek/deepseek-v4.1-flash-1017",
-    "groq/openai/gpt-oss-20b",
     "openrouter/z-ai/glm-5.3-flash",
-    "gemini/gemini-3.5-flash-lite",
     "openrouter/xiaomi/mimo-v2.6-flash",
+    "gemini/gemini-3.5-flash-lite",
+    "groq/openai/gpt-oss-20b",
+    "groq/openai/gpt-oss-120b",
 ]
 
 PROFILES = {
@@ -81,8 +100,8 @@ router = Router(
     model_list=_model_list,
     fallbacks=_fallbacks,
     num_retries=0,  # pas de nouvel essai sur un modèle en échec : on passe directement au suivant
-    allowed_fails=2,
-    cooldown_time=60,
+    allowed_fails=3,   # 3 échecs HTTP consécutifs avant cooldown (au lieu de 2)
+    cooldown_time=30,  # récupération en 30 s au lieu de 60 s
 )
 
 # Mode simulation : aucun appel réel, aucun token consommé. Activé avec SIMULATE_LLM=1.
@@ -127,23 +146,34 @@ async def ask_llm(profile: str, messages: list[dict], **kwargs) -> LLMText:
     """Envoie les messages au premier modèle du profil ("fast" ou "capable") et renvoie le texte,
     avec le modèle qui a répondu (LLMText.model).
 
-    Un seul appel à la fois, avec une pause après chacun (voir LLM_CONCURRENCY).
-    Si tous les modèles du profil échouent, l'exception remonte : c'est à l'appelant
-    (l'orchestrateur) de prendre une décision par défaut.
+    Un seul appel à la fois (voir LLM_CONCURRENCY). La pause après chaque appel est adaptative :
+    max(0.1, intervalle_min_provider - durée_réseau), ce qui respecte les RPM gratuits sans
+    sur-attendre quand l'appel était déjà lent. En cas d'échec : pause fixe CALL_PAUSE_SECONDS.
+    Si tous les modèles du profil échouent, l'exception remonte.
     """
+    # Poppé ici avant de passer kwargs au routeur, pour ne pas lui envoyer un param inconnu.
+    allow_retry = kwargs.pop("_empty_retry", True)
     async with _llm_slot:
-        start = time.perf_counter()
+        t0 = time.perf_counter()
         try:
             response = await router.acompletion(model=f"{profile}-1", messages=messages, **kwargs)
-        finally:
+        except Exception:
             await asyncio.sleep(CALL_PAUSE_SECONDS)
+            raise
+        network_s = time.perf_counter() - t0
+        pause_s = CALL_PAUSE_SECONDS if SIMULATE_LLM else max(0.1, _min_interval_for(_model_used(response)) - network_s)
+        await asyncio.sleep(pause_s)
     model = _model_used(response)
-    logger.info("profil=%s modèle=%s durée=%.2fs tokens=%s",
-                profile, model, time.perf_counter() - start, response.usage.total_tokens)
+    logger.info("profil=%s modèle=%s réseau=%.2fs pause=%.2fs tokens=%s",
+                profile, model, network_s, pause_s, response.usage.total_tokens)
     content = response.choices[0].message.content
     if not content:
-        # Arrive avec les modèles de raisonnement quand max_tokens est épuisé avant la réponse
-        raise ValueError(f"Réponse vide du modèle {model}")
+        # Certains modèles de raisonnement renvoient un contenu vide quand max_tokens est épuisé.
+        # On tente un second appel (le routeur peut basculer sur un autre modèle) avant d'abandonner.
+        if allow_retry:
+            logger.warning("Réponse vide du modèle %s, nouvel essai", model)
+            return await ask_llm(profile, messages, _empty_retry=False, **kwargs)
+        raise ValueError(f"Réponse vide du modèle {model} (après 2 essais)")
     return LLMText(content, model)
 
 
@@ -157,34 +187,54 @@ def _strip_code_fences(text: str) -> str:
 
 
 def _simulated_answer[T: BaseModel](schema: type[T], context: dict) -> T:
-    """Simulation : réponse fictive mais valide, tirée au sort parmi les options légales."""
+    """Simulation : réponse fictive mais valide, tirée au sort parmi les options légales.
+    Les champs supplémentaires requis par certains schémas (ex. DaySummaryAndVote) sont remplis
+    avec des valeurs neutres."""
     options = context["options"]
     if "number_of_targets" in context:
-        data = {"cibles": random.sample(options, context["number_of_targets"]), "raison": "simulé"}
+        data: dict = {"cibles": random.sample(options, context["number_of_targets"]), "raison": "simulé"}
     else:
         data = {"cible": random.choice(options), "raison": "simulé"}
+    for name, field in schema.model_fields.items():
+        if name not in data:
+            ann = field.annotation
+            origin = getattr(ann, "__origin__", None)
+            if ann is str:
+                data[name] = "Simulé."
+            elif origin is dict:
+                data[name] = {}
     return schema.model_validate(data, context=context)
 
 
 async def ask_llm_json[T: BaseModel](profile: str, messages: list[dict], schema: type[T],
-                                      context: dict | None = None) -> T:
+                                      context: dict | None = None, **kwargs) -> T:
     """Comme ask_llm, mais renvoie un objet Pydantic validé.
 
     context est transmis aux validateurs du schéma (ex. les options légales).
     Si la réponse n'est pas un JSON valide pour le schéma (ou si le modèle refuse),
     on redemande en expliquant l'erreur. Après JSON_ATTEMPTS échecs, ValueError remonte.
     En simulation (SIMULATE_LLM=1), la réponse est tirée au sort parmi les options légales.
+    kwargs (ex. max_tokens) sont transmis à ask_llm et surchargent les valeurs du profil.
     """
-    if SIMULATE_LLM and context and "options" in context:
+    if SIMULATE_LLM:
         await asyncio.sleep(CALL_PAUSE_SECONDS)
-        return _simulated_answer(schema, context)
-    if SIMULATE_LLM and all(field.annotation is str for field in schema.model_fields.values()):
-        # Réponse libre sans options (ex. résumés d'une conversation simulée) : texte fictif
-        await asyncio.sleep(CALL_PAUSE_SECONDS)
-        return schema.model_validate({name: "Réponse simulée." for name in schema.model_fields})
+        if context and "options" in context:
+            return _simulated_answer(schema, context)
+        # Fallback général : champs str→"Simulé.", dict/list→vides
+        data: dict = {}
+        for name, field in schema.model_fields.items():
+            ann = field.annotation
+            origin = getattr(ann, "__origin__", None)
+            if ann is str:
+                data[name] = "Simulé."
+            elif origin is dict:
+                data[name] = {}
+            elif origin is list:
+                data[name] = []
+        return schema.model_validate(data)
 
     for attempt in range(1, JSON_ATTEMPTS + 1):
-        text = await ask_llm(profile, messages, response_format={"type": "json_object"})
+        text = await ask_llm(profile, messages, response_format={"type": "json_object"}, **kwargs)
         try:
             return schema.model_validate_json(_strip_code_fences(text), context=context)
         except ValidationError as e:

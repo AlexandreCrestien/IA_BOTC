@@ -105,27 +105,39 @@ class MemoryManager:
                 partners |= e.visible_to - {player}
         return partners
 
+    def _format_event(self, player: str, e: Event) -> str:
+        """Formate un événement en une ligne pour le prompt de l'agent."""
+        moment = f"{'Nuit' if e.phase == Phase.NIGHT else 'Jour'} {e.turn}"
+        if e.visible_to is None:
+            channel = "public"
+        elif e.visible_to == frozenset({player}):
+            channel = "personnel"
+        else:
+            others = sorted(self.name_of(p) for p in e.visible_to - {player})
+            channel = f"privé avec {', '.join(others)}"
+        if e.author_id is None:
+            author = "Maître du Jeu"
+        elif e.author_id == player:
+            author = "Toi"
+        else:
+            author = self.name_of(e.author_id)
+        return f"[{moment}] ({channel}) {author} : {e.content}"
+
     def context_for(self, player: str) -> str:
-        """Texte à injecter dans le prompt de l'agent : tout ce que ce joueur sait, en français."""
+        """Texte à injecter dans le prompt de l'agent : tout ce que ce joueur sait, en français.
+        Les messages publics des tours déjà résumés (DAILY_OPINION présent) sont omis pour alléger le contexte."""
+        events = self.events_for(player)
+
+        # Tours pour lesquels ce joueur a produit un résumé de journée
+        summarized_turns = {
+            e.turn for e in events if e.type == EventType.DAILY_OPINION
+        }
+
         lines = []
-        for e in self.events_for(player):
-            moment = f"{'Nuit' if e.phase == Phase.NIGHT else 'Jour'} {e.turn}"
-
-            if e.visible_to is None:
-                channel = "public"
-            elif e.visible_to == {player}:
-                channel = "personnel"
-            else:
-                others = sorted(self.name_of(p) for p in e.visible_to - {player})
-                channel = f"privé avec {', '.join(others)}"
-
-            if e.author_id is None:
-                author = "Maître du Jeu"
-            elif e.author_id == player:
-                author = "Toi"
-            else:
-                author = self.name_of(e.author_id)
-
-            lines.append(f"[{moment}] ({channel}) {author} : {e.content}")
+        for e in events:
+            # Messages publics d'un tour déjà résumé → remplacés par le DAILY_OPINION
+            if e.type == EventType.PUBLIC_MESSAGE and e.turn in summarized_turns:
+                continue
+            lines.append(self._format_event(player, e))
 
         return "\n".join(lines) if lines else "Aucun événement pour l'instant."
