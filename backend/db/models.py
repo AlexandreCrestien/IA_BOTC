@@ -1,4 +1,5 @@
-"""Tables de la base : comptes, parties jouées, succès débloqués, signalements et évaluations des agents IA.
+"""Tables de la base : comptes, parties jouées, succès débloqués, signalements et évaluations des agents IA,
+coûts LLM des parties.
 
 Les valeurs stockées sont en anglais (clés de rôle, camps, statuts) ; le front les traduit à l'affichage.
 """
@@ -7,7 +8,7 @@ from enum import StrEnum
 from typing import Optional
 
 from sqlalchemy import Enum as SAEnum
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
 
 from backend.models import Alignment, RoleKey
@@ -224,3 +225,24 @@ class AgentRating(Base):
     model: Mapped[Optional[str]] = mapped_column(String(120))
     score: Mapped[int]
     comment: Mapped[Optional[str]] = mapped_column(String(300))
+
+
+class LlmGameCost(Base):
+    """Coûts LLM d'une partie terminée (toutes les parties, invités compris), enregistrés à sa fin depuis le suivi
+    des coûts (backend/ai/cost_tracker.py) : panel admin, coût moyen par partie, mesures avant / après optimisation.
+    Aucune donnée personnelle (ni compte, ni pseudo, ni message) : gardé sans limite de durée."""
+    __tablename__ = "llm_game_costs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime]
+    ended_at: Mapped[datetime] = mapped_column(default=utcnow)
+    status: Mapped[GameStatus] = mapped_column(_enum(GameStatus))
+    turns: Mapped[int] = mapped_column(default=0)
+    calls: Mapped[int] = mapped_column(default=0)
+    prompt_tokens: Mapped[int] = mapped_column(default=0)
+    completion_tokens: Mapped[int] = mapped_column(default=0)
+    total_tokens: Mapped[int] = mapped_column(default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)   # estimé au tarif public (LiteLLM)
+    co2_g: Mapped[float] = mapped_column(Float, default=0.0)
+    duration_s: Mapped[float] = mapped_column(Float, default=0.0)  # temps passé à attendre les modèles
+    by_model: Mapped[list] = mapped_column(JSON, default=list)     # [{key, calls, total_tokens, cost_usd}]

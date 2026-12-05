@@ -852,6 +852,63 @@ async function fetchCosts() {
         console.error(err);
     }
     renderCosts(data);
+    await fetchCostHistory();
+}
+
+// Historique : coût moyen par partie et dernières parties terminées
+async function fetchCostHistory() {
+    const result = await getJson(`${COSTS_API_URL}/history`);
+    if (!result) return;
+    renderCostHistory(result.ok && result.body ? result.body : null);
+}
+
+function costCard(label, value) {
+    return `
+        <div class="admin-card rounded-xl p-3">
+            <div class="modal-kicker">${label}</div>
+            <div class="font-display text-xl text-gilt">${escapeHtml(value)}</div>
+        </div>`;
+}
+
+function renderCostHistory(data) {
+    const averages = document.getElementById('costs-averages');
+    const history = document.getElementById('costs-history');
+    const count = document.getElementById('costs-history-count');
+    if (data === null) {
+        count.textContent = '';
+        averages.innerHTML = '';
+        history.innerHTML = emptyLine("Impossible de charger l'historique.");
+        return;
+    }
+    const avg = data.averages;
+    count.textContent = avg.games ? `(${avg.games} partie${avg.games > 1 ? 's' : ''})` : '';
+    averages.innerHTML = avg.games ? [
+        costCard("Tokens", formatTokens(avg.total_tokens)),
+        costCard("Tokens par tour", formatTokens(avg.tokens_per_turn)),
+        costCard("Coût estimé (USD)", `$${avg.cost_usd.toFixed(6)}`),
+        costCard("CO₂ estimé", `${avg.co2_g.toFixed(2)} g`),
+        costCard("Appels", String(avg.calls)),
+        costCard("Attente des modèles", formatDuration(avg.duration_s)),
+    ].join('') : emptyLine("Aucune partie gagnée ou perdue enregistrée.");
+    history.innerHTML = data.games.length ? `
+        <table class="admin-table w-full">
+            <thead><tr><th>Fin</th><th>Issue</th><th>Tours</th><th>Appels</th><th>Tokens</th><th>Coût (USD)</th><th>CO₂</th><th>Attente</th></tr></thead>
+            <tbody>
+                ${data.games.map(g => `
+                    <tr>
+                        <td>${escapeHtml(formatDateTime(g.ended_at))}</td>
+                        <td>${escapeHtml(STATUS_LABELS[g.status] || g.status)}</td>
+                        <td>${escapeHtml(g.turns)}</td>
+                        <td>${escapeHtml(g.calls)}</td>
+                        <td>${escapeHtml(formatTokens(g.total_tokens))}</td>
+                        <td>${g.cost_usd > 0 ? `$${g.cost_usd.toFixed(6)}` : '<span class="opacity-50">gratuit</span>'}</td>
+                        <td>${escapeHtml(g.co2_g.toFixed(2))} g</td>
+                        <td>${escapeHtml(formatDuration(g.duration_s))}</td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    ` : emptyLine("Aucune partie terminée enregistrée.");
 }
 
 function renderCosts(data) {

@@ -261,6 +261,17 @@
                         <span class="italic opacity-60">Aucun appel enregistré.</span>
                     </div>
                 </div>
+
+                <!-- Historique : une ligne par partie terminée (en base, sans donnée personnelle) -->
+                <div class="space-y-2">
+                    <h3 class="modal-kicker">Coût moyen par partie <span id="costs-history-count" class="opacity-70"></span></h3>
+                    <div id="costs-averages" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+                    <p class="text-xs opacity-60">Moyennes des parties gagnées ou perdues (un abandon au premier tour fausserait la moyenne). L'historique ne contient aucune donnée personnelle.</p>
+                </div>
+                <div class="space-y-2">
+                    <h3 class="modal-kicker">Dernières parties</h3>
+                    <div id="costs-history" class="overflow-x-auto text-sm"></div>
+                </div>
             </section>
 
             <!-- JOUEURS de la partie affichée : rôles, camps, personnalités (tout est visible dans l'admin) -->

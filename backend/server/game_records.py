@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from backend.db import GameDetail, GameRecord, GameStatus, get_session
 from backend.db.models import utcnow
 from backend.models import Alignment, GameState
+from backend.server.cost_history import save_game_costs
 from backend.server.game_view import game_view
 from backend.server.session import GameSession, current_session
 from backend.stats.achievements import GameSummary, earned_achievements
@@ -93,11 +94,13 @@ def open_record(session: GameSession) -> None:
 
 
 def close_record(session: GameSession, status: GameStatus, turns: Optional[int] = None) -> None:
-    """Fin de partie : garde l'issue dans la session et met à jour la ligne de la partie, s'il y en a une."""
+    """Fin de partie : garde l'issue dans la session, enregistre ses coûts LLM (toute partie, invités compris)
+    et met à jour la ligne de la partie, s'il y en a une."""
     session.outcome = status
     session.ended_at = utcnow()
     if turns is None:
         turns = session.state.turn if session.state is not None else 0
+    save_game_costs(session, status, turns)
     if session.record_id is None:
         return
     try:

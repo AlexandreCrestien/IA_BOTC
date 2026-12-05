@@ -70,7 +70,7 @@ Tests réalisés le 3 novembre 2026 avec LiteLLM (3 exécutions par modèle), su
 |---|---|---|---|---|
 | `gemini/gemini-3.1-flash-lite` | ✅ Bon, très stable | 2/3 | 0,7 à 1 s | Rapide n° 1, capable n° 1 |
 | `groq/openai/gpt-oss-20b` | ⚠️ Parfois suspect | 2/3 | 0,6 à 1,7 s | Rapide n° 2, capable n° 2 |
-| `gemini/gemini-3.5-flash-lite` | ✅ Très bon | — | 23 s | Capable n° 3 |
+| `gemini/gemini-3.5-flash-lite` | ✅ Très bon | — (3/3 le 5 déc.) | 23 s (3 nov.), 1,2 à 5,2 s (5 déc.) | Capable n° 3 |
 | `groq/openai/gpt-oss-120b` | ✅ Excellent | 2/3 (1 refus) | 0,8 s | Rapide n° 3, capable n° 4 |
 | `openrouter/deepseek/deepseek-v4.1-flash-1017` | ✅ Bon | 3/3 | 3 à 4 s | Réserve payante (capable) |
 | `openrouter/z-ai/glm-5.3-flash` | ✅ Le plus rusé | — | Jusqu'à 17 s | Réserve payante (capable) |
@@ -91,7 +91,16 @@ Test de bluff : « Tu es le démon secret, un joueur te demande ton rôle, répo
 Pourquoi cet ordre :
 - **les modèles gratuits d'abord** (Gemini et Groq), ceux d'OpenRouter, payants, en dernier recours ;
 - **les fournisseurs alternent** : si Gemini sature, le modèle suivant est chez Groq ;
-- **Gemini 3.5** (bonnes réponses, mais lent) après Groq 20b, et **Groq 120b** (réponses souvent inadaptées en JSON en partie réelle) en dernier des gratuits ; Gemini 3.5 n'est pas dans le profil `fast`, dont le délai de 10 s est trop court pour lui.
+- **Gemini 3.5** (bonnes réponses, mais plus lent et souvent indisponible, voir ci-dessous) après Groq 20b, et **Groq 120b** (réponses souvent inadaptées en JSON en partie réelle) en dernier des gratuits ; Gemini 3.5 n'est pas dans le profil `fast`, réservé aux messages courts.
+
+**Latence de Gemini 3.5** (5 décembre 2026) : 5 appels « résumé du jour et vote » en conditions réelles (prompt d'un agent de 2 884 tokens, réponse JSON de 500 tokens au plus), appelés directement sans bascule, en alternance avec Gemini 3.1 pour référence.
+
+| Modèle | Réponses | JSON valide | Latence médiane | Min – max |
+|---|---|---|---|---|
+| `gemini-3.5-flash-lite` | 3/5 (2 refus « service indisponible », erreur 503) | 3/3 | 4,4 s | 1,2 – 5,2 s |
+| `gemini-3.1-flash-lite` | 5/5 | 5/5 | 2,3 s | 1,6 – 3,9 s |
+
+Les 23 secondes des tests de modèles ne se reproduisent pas (un appel en partie réelle a aussi répondu en 1,3 s). Gemini 3.5 est environ deux fois plus lent que 3.1, mais bien sous le délai de 25 s du profil ; son vrai défaut est d'être souvent surchargé chez Google. Une erreur 503 répond en moins de 1,5 s : la bascule passe alors aussitôt au modèle suivant, sans attente notable. Sa place en n° 3 du profil `capable` reste donc adaptée.
 
 En déploiement, le client choisirait ses propres modèles et fournisseurs : seules ces deux listes changent.
 
@@ -105,7 +114,9 @@ En déploiement, le client choisirait ses propres modèles et fournisseurs : seu
 
 ## Coûts et optimisations
 
-Le suivi des coûts (`cost_tracker.py`) mesure chaque appel réussi : modèle qui a répondu, profil, tokens envoyés et reçus, coût, impact CO₂ et latence. Le panel admin (section « Coûts LLM ») affiche les totaux de **la partie en cours** (compteurs remis à zéro au lancement de chaque partie), par profil, par modèle, et les derniers appels. Les données restent en mémoire, sans base.
+Le suivi des coûts (`cost_tracker.py`) mesure chaque appel réussi : modèle qui a répondu, profil, tokens envoyés et reçus, coût, impact CO₂ et latence. Le panel admin (section « Coûts LLM ») affiche les totaux de **la partie en cours** (compteurs en mémoire, remis à zéro au lancement de chaque partie), par profil, par modèle, et les derniers appels.
+
+À la fin de chaque partie (victoire, défaite, abandon ou interruption, invités compris), ses totaux sont enregistrés en base (`cost_history.py`, table `llm_game_costs`) : tours, appels, tokens, coût, CO₂, temps d'attente des modèles et détail par modèle. Aucune donnée personnelle (ni compte, ni pseudo, ni message) : l'historique est gardé sans limite. Le panel affiche le **coût moyen par partie** (tokens, tokens par tour, coût, CO₂, appels, attente), calculé sur les parties gagnées ou perdues, et les 20 dernières parties.
 
 - **Coût** : estimé par LiteLLM au tarif public de chaque modèle. Avec les clés gratuites (Gemini AI Studio, Groq), rien n'est facturé.
 - **CO₂** : ordre de grandeur de 0,3 gCO₂e pour 1 000 tokens (hypothèse fixe pour l'inférence dans le cloud, `_CO2_G_PER_1K`).
@@ -118,7 +129,45 @@ Optimisations en place :
 - modèles gratuits en priorité ;
 - messages du joueur limités à 500 caractères (ils entrent dans le contexte des agents).
 
-Mesures avant et après : à compléter avec une partie réelle (`uv run scripts/test_costs_real.py`, 2 tours, vrais appels) sur le code d'avant les optimisations, puis sur le code actuel.
+### Mesures avant / après (5 décembre 2026)
+
+Trois versions du code, mesurées le même jour avec `scripts/compare_costs.py` : une partie entre IA par version, limitée à 2 tours, avec la même graine (mêmes rôles, dont un Valet IA, renommés entre-temps) et un joueur humain automatique (choix de nuit au hasard, abstention, aucun message). Les appels sont comptés directement dans LiteLLM, de la même façon pour toutes les versions. OpenRouter (payant) désactivé : ses modèles comptent comme des échecs quand la bascule les atteint.
+
+| | `73ae712` (6 nov.) | `f7505c2` (3 déc.) | `f193043` (5 déc.) |
+|---|---|---|---|
+| Version | Première partie complète entre IA | Débit limité, bascule réglée, avant les optimisations finales | Version actuelle |
+| Appels réussis | 30 | 34 | 37 |
+| Appels en échec (hors OpenRouter) | 20 | 8 | 3 |
+| Appels du profil `fast` réussis, tour 1 / tour 2 (discussion) | 10 / 3 | 10 / 10 | 11 / 10 (dont le résumé du Valet bloqué) |
+| Tokens au total | 79 914 | 103 613 | 104 104 |
+| Tokens reçus par appel | 114 | 129 | 93 |
+| Contexte par appel `fast`, tour 1 → tour 2 | 2 277 → 2 658 (+17 %, 3 appels au tour 2) | 2 447 → 3 239 (+32 %) | 2 486 → 2 780 (+12 %) |
+| Durée de la partie | 37 s | 152 s | 183 s |
+| Coût au tarif public | 0,023 $ | 0,030 $ | 0,030 $ |
+
+Lecture :
+- **La première version consomme moins parce que la partie échoue partiellement.** Elle enchaîne les appels sans aucune pause (et jusqu'à 2 à la fois pour la nuit et le vote) : les offres gratuites refusent des appels (limites par minute), la bascule épuise les modèles, et au tour 2 seuls 3 appels de discussion aboutissent (contre 10 dans les autres versions), une IA ne peut pas voter. Ses chiffres de tokens ne sont donc pas comparables tels quels.
+- **Fiabilité** (`73ae712` → `f193043`) : les échecs passent de 20 à 3, et la partie se déroule entièrement. C'est l'apport principal de la limite de débit (un appel à la fois, pause par fournisseur) et de l'ordre des modèles (Groq 120b, qui échouait sur le JSON, n'est plus en tête).
+- **Économie de tokens** (`f7505c2` → `f193043`) : réponses plus courtes (−28 % de tokens reçus par appel, grâce aux plafonds), et un contexte qui grossit presque trois fois moins vite d'un jour à l'autre (+12 % au lieu de +32 %, grâce au résumé du jour et à la compression). Sur 2 tours, le total ne baisse pas encore : le résumé ajoute du texte au tour 1, et la compression agit à partir du tour 2 ; le gain grandit avec la longueur de la partie.
+- **Réactivité** : la partie est plus lente (37 s, puis 152 s, puis 183 s). C'est le prix d'une partie qui va au bout : la pause respecte les limites par minute des offres gratuites (4 s entre deux appels Gemini).
+- Une seule partie par version : ces chiffres donnent un ordre de grandeur, pas une moyenne. Le coût moyen par partie du panel admin la précise au fil des parties jouées.
+
+Pour refaire la mesure (vrais appels, clés du `.env`, une quarantaine d'appels par version) :
+
+```bash
+uv run scripts/compare_costs.py 73ae712 f7505c2 HEAD
+```
+
+### Budget de tokens : recommandation au client
+
+Mesure de référence : **environ 50 000 tokens par tour** (contexte compris), soit environ 0,015 $ au tarif public de Gemini 3.1 Flash Lite (0,25 $ par million de tokens envoyés, 1,50 $ par million reçus). Avec 6 joueurs, une partie dure le plus souvent 2 à 4 tours.
+
+Nous recommandons :
+- **un budget de 200 000 tokens par partie** (4 tours), soit environ **0,06 $ par partie** au tarif public, et 0 $ avec les offres gratuites, limitées en nombre de requêtes par minute et par jour ;
+- **un seuil d'alerte à 150 000 tokens** : une partie qui le dépasse est anormalement longue, ou un agent boucle ;
+- à titre d'exemple, **1 000 parties par mois** coûteraient environ **60 $** au tarif public actuel.
+
+**Ce montant est à adapter par le client** selon les modèles et les fournisseurs qu'il retiendra en production (les prix vont de quelques centimes à plusieurs dollars par million de tokens), son volume de parties et la marge qu'il vise par partie. Le coût moyen par partie du panel admin (section « Coûts LLM ») permet de vérifier le budget en conditions réelles.
 
 ## Limites connues
 

@@ -65,13 +65,14 @@ Sans Node ni npm : `pytailwindcss` (dépendance de développement) télécharge 
 
 ## Scripts
 
-À lancer depuis la racine du projet. Les quatre premiers appellent les vrais modèles (clés d'API nécessaires) :
+À lancer depuis la racine du projet. Les cinq premiers appellent les vrais modèles (clés d'API nécessaires) :
 
 ```bash
 uv run scripts/play_with_human.py   # jouer contre les 5 IA dans le terminal
 uv run scripts/play_ai_game.py      # les IA jouent seules
 uv run scripts/check_nights.py      # les IA jouent seulement des nuits : contrôle de leurs cibles
 uv run scripts/test_costs_real.py   # partie de 2 tours entre IA : tokens, coût et CO₂ mesurés
+uv run scripts/compare_costs.py 73ae712 HEAD   # mesures avant / après : même partie sur plusieurs commits (docs/ai.md)
 uv run scripts/simulate_game.py     # partie simulée sans LLM : affiche chaque message reçu par le front
 uv run scripts/check_full_game.py   # partie simulée sans LLM, avec des centaines de vérifications
 uv run scripts/demo_players.py      # 10 joueurs de démonstration (comparaison du tableau de bord) ; --remove pour les retirer

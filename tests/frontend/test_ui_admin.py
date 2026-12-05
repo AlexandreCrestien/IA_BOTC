@@ -523,3 +523,59 @@ def test_header_shortcuts_wrap_on_a_medium_screen(page, static_url):
     title_bottom = page.evaluate("document.querySelector('.admin-header > div').getBoundingClientRect().bottom")
     assert nav.bounding_box()["y"] >= title_bottom - 1  # deuxième ligne de l'en-tête
     assert page.evaluate("document.documentElement.scrollWidth") <= 900  # pas de défilement horizontal
+
+
+# --- Coûts LLM : partie en cours et historique ----------------------------------------------------
+
+COSTS = {"total_calls": 2, "total_tokens": 2400, "total_prompt_tokens": 2300, "total_completion_tokens": 100,
+         "total_cost_usd": 0.0, "total_co2_g": 0.72, "avg_latency_s": 1.2, "total_duration_s": 2.4,
+         "by_model": [{"key": "gemini/gemini-3.1-flash-lite", "calls": 2, "total_tokens": 2400, "prompt_tokens": 2300,
+                       "completion_tokens": 100, "cost_usd": 0.0}],
+         "by_profile": [{"key": "fast", "calls": 2, "total_tokens": 2400, "prompt_tokens": 2300,
+                         "completion_tokens": 100, "cost_usd": 0.0}],
+         "recent": []}
+HISTORY = {
+    "averages": {"games": 2, "calls": 40.5, "total_tokens": 61000, "cost_usd": 0.0012, "co2_g": 18.3,
+                 "duration_s": 95.0, "turns": 3.5, "tokens_per_turn": 17429},
+    "games": [
+        {"id": 2, "started_at": "2026-12-05T20:00:00+00:00", "ended_at": "2026-12-05T20:20:00+00:00",
+         "status": "won", "turns": 4, "calls": 48, "total_tokens": 72000, "prompt_tokens": 70000,
+         "completion_tokens": 2000, "cost_usd": 0.0, "co2_g": 21.6, "duration_s": 110.0, "by_model": []},
+        {"id": 1, "started_at": "2026-12-05T19:00:00+00:00", "ended_at": "2026-12-05T19:05:00+00:00",
+         "status": "abandoned", "turns": 1, "calls": 6, "total_tokens": 8000, "prompt_tokens": 7800,
+         "completion_tokens": 200, "cost_usd": 0.0004, "co2_g": 2.4, "duration_s": 12.0, "by_model": []},
+    ],
+}
+
+
+def test_costs_show_the_current_game_and_the_history(page, static_url):
+    mock_api(page)
+    page.route("**/admin/costs", lambda route: fulfill(route, body=COSTS))
+    page.route("**/admin/costs/history", lambda route: fulfill(route, body=HISTORY))
+    login(page, static_url)
+
+    expect(page.locator("#costs-total-calls")).to_have_text("2")
+    expect(page.locator("#costs-total-tokens")).to_have_text("2.4 k")
+    expect(page.locator("#costs-by-model")).to_contain_text("gemini/gemini-3.1-flash-lite")
+
+    expect(page.locator("#costs-history-count")).to_have_text("(2 parties)")
+    averages = page.locator("#costs-averages")
+    expect(averages).to_contain_text("61.0 k")   # tokens par partie
+    expect(averages).to_contain_text("17.4 k")   # tokens par tour
+    rows = page.locator("#costs-history tbody tr")
+    expect(rows).to_have_count(2)
+    expect(rows.nth(0)).to_contain_text("Victoire")
+    expect(rows.nth(0)).to_contain_text("gratuit")
+    expect(rows.nth(1)).to_contain_text("Défaite (abandon)")
+    expect(rows.nth(1)).to_contain_text("$0.000400")
+
+
+def test_no_game_in_the_cost_history_yet(page, static_url):
+    mock_api(page)
+    page.route("**/admin/costs/history", lambda route: fulfill(route, body={
+        "averages": {"games": 0, "calls": None, "total_tokens": None, "cost_usd": None, "co2_g": None,
+                     "duration_s": None, "turns": None, "tokens_per_turn": None},
+        "games": []}))
+    login(page, static_url)
+    expect(page.locator("#costs-averages")).to_contain_text("Aucune partie gagnée ou perdue enregistrée.")
+    expect(page.locator("#costs-history")).to_contain_text("Aucune partie terminée enregistrée.")

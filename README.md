@@ -144,8 +144,7 @@ Arborescence détaillée, fichier par fichier : [docs/architecture.md](docs/arch
 
 ## TODO
 
-- **Budget de tokens et mesures avant / après** : fixer avec le client un budget de tokens par partie, puis mesurer une partie réelle sur le code d'avant les optimisations et sur le code actuel (`uv run scripts/test_costs_real.py`), et noter les chiffres dans [docs/ai.md](docs/ai.md#coûts-et-optimisations).
-- **Latence de Gemini 3.5** : 23 secondes par réponse lors des tests de modèles. La mesurer en partie réelle (panel admin, « Coûts LLM ») ; si elle se confirme, le retirer du profil `capable`.
+- **Faire valider le budget de tokens par le client** : recommandation de 200 000 tokens par partie (environ 0,06 $ au tarif public), à adapter par le client selon ses modèles et son volume ; mesures avant / après dans [docs/ai.md](docs/ai.md#mesures-avant--après-5-décembre-2026).
 
 ## Axes d'amélioration
 
@@ -154,7 +153,6 @@ Arborescence détaillée, fichier par fichier : [docs/architecture.md](docs/arch
 - **Plus de contenu** : davantage de rôles et de personnalités, parties à plus de joueurs.
 - **Docker pour le serveur** : une image du serveur dans `docker-compose.yml`, pour tout lancer en une commande.
 - **Journaux du serveur** : s'ils sont un jour écrits dans des fichiers, limiter leur conservation (ils contiennent des pseudos).
-- **Historique des coûts** : aujourd'hui en mémoire, pour la partie en cours seulement. L'enregistrer par partie en base permettrait de suivre le coût moyen dans le temps.
 
 ## Contributeurs
 

@@ -60,7 +60,8 @@ IA_BOTC/
 │   │   ├── reports.py                 Signalements des messages des IA
 │   │   ├── ratings.py                 Évaluations des agents en fin de partie
 │   │   ├── admin.py                   Routes du panel admin
-│   │   └── cost_routes.py             Routes du panel admin : coûts LLM de la partie en cours
+│   │   ├── cost_history.py            Coûts LLM de chaque partie terminée (enregistrement, moyennes)
+│   │   └── cost_routes.py             Routes du panel admin : coûts LLM de la partie en cours et historique
 │   ├── accounts/                  Comptes
 │   │   ├── service.py                 Opérations sur les comptes et durées de conservation
 │   │   ├── pseudo.py                  Règles du pseudo
@@ -71,7 +72,7 @@ IA_BOTC/
 │   │   ├── models.py                  Tables
 │   │   ├── database.py                Connexion et migrations
 │   │   ├── games.py                   Requêtes sur les parties
-│   │   └── migrations/                Migrations Alembic (versions/0001 à 0006)
+│   │   └── migrations/                Migrations Alembic (versions/0001 à 0007)
 │   ├── stats/                     Statistiques et succès
 │   │   ├── achievements.py            Les 14 succès et leurs conditions
 │   │   └── queries.py                 Statistiques, comparaison, export des données
@@ -207,7 +208,7 @@ Le détail de chaque route (paramètres, réponses) est dans la documentation au
 | `/api/game` | `game_routes.py` | Partie en cours, abandon depuis le tableau de bord |
 | `/api/me` | `stats_routes.py` | Statistiques, comparaison, historique, succès, export des données |
 | `/admin` | `admin.py` | Partie en cours, comptes, historique d'un joueur, signalements, évaluations (compte admin uniquement) |
-| `/admin/costs` | `cost_routes.py` | Coûts LLM de la partie en cours, remise à zéro (compte admin uniquement) |
+| `/admin/costs` | `cost_routes.py` | Coûts LLM de la partie en cours, remise à zéro, historique et coût moyen par partie (compte admin uniquement) |
 
 Réponses en JSON. Une erreur renvoie `{"detail": "<message en français>"}`, affiché tel quel par le front. Sans connexion, une route réservée renvoie **401** ; un compte joueur sur une route admin, **403**. Tant que l'adresse n'est pas confirmée (sauf compte admin), les routes du tableau de bord (`/api/me/stats`, `games`, `achievements`), l'abandon et le changement de pseudo ou de mot de passe renvoient **403** ; restent possibles : `/api/auth/me`, la correction de l'adresse, le renvoi du lien, l'export et la suppression du compte. Le WebSocket refuse une nouvelle partie avec ce compte (seule la partie rattachée à l'inscription peut être reprise).
 

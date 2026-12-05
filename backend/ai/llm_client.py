@@ -61,7 +61,7 @@ CAPABLE_MODELS = [
     # "mistral/mistral-small-latest",
     "gemini/gemini-3.1-flash-lite",   # JSON fiable, rapide
     "groq/openai/gpt-oss-20b",        # rapide ; autre fournisseur que le n° 1 (si Gemini sature)
-    "gemini/gemini-3.5-flash-lite",   # bonnes réponses, mais lent (jusqu'à ~23 s aux tests) : après Groq 20b
+    "gemini/gemini-3.5-flash-lite",   # bonnes réponses, plus lent que 3.1 et souvent surchargé (503) : après Groq 20b
     "groq/openai/gpt-oss-120b",       # réponses souvent inadaptées (JSON) : dernier des gratuits
     "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "openrouter/z-ai/glm-5.3-flash",

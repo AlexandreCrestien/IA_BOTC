@@ -66,6 +66,7 @@ class GameSession:
     # ({agent, model, turn, phase, channel, message : le ChatMessage envoyé}) ; signalements envoyés
     ai_messages: dict[str, dict] = field(default_factory=dict)
     reports_sent: int = 0
+    costs_saved: bool = False  # coûts LLM de la partie enregistrés à sa fin (cost_history.py)
     rated: bool = False  # agents déjà évalués sur l'écran de fin (une seule fois par partie, ratings.py)
 
     # IA qui n'ont pas répondu : [{turn, phase, agent, step}] (panel admin), et bandeau déjà affiché
