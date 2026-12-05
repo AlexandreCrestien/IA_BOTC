@@ -3,12 +3,11 @@
 - Le dossier static/ est servi par un petit serveur HTTP local (aucun backend lancé).
 - Le serveur WebSocket du jeu est simulé par Playwright (page.route_web_socket) :
   les tests envoient de faux messages serveur et lisent ce que le front envoie.
-- Tailwind (CDN) et Google Fonts sont remplacés localement : les tests tournent
-  hors ligne et ne dépendent pas d'un service externe. Seul l'utilitaire `hidden`
-  de Tailwind est recréé, car le front s'en sert pour afficher / masquer.
+- Tailwind est compilé (static/css/tailwind.compiled.css, servi avec static/) et Google Fonts
+  est bloqué : les tests tournent hors ligne et ne dépendent pas d'un service externe.
 - Toute erreur JavaScript non interceptée dans la page fait échouer le test.
 
-Lancer :  python -m pytest tests/frontend -q        (ajouter --headed pour voir le navigateur)
+Lancer :  uv run pytest tests/frontend -q        (ajouter --headed pour voir le navigateur)
 """
 import functools
 import json
@@ -28,14 +27,6 @@ AGENTS = ["Lord Ashcombe", "Mère Grimsby", "Dr. Thorne", "Révérend Hale", "Mi
 ALL_PLAYERS = AGENTS[:3] + [PLAYER] + AGENTS[3:]
 ID = {PLAYER: PLAYER, **{name: f"p{i}" for i, name in enumerate(AGENTS, start=1)}}
 ALL_IDS = [ID[name] for name in ALL_PLAYERS]
-
-# Remplace le CDN Tailwind : config vide + utilitaires indispensables au comportement
-TAILWIND_STUB = """
-window.tailwind = {};
-document.head.insertAdjacentHTML('beforeend',
-  '<style>.hidden{display:none}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style>');
-"""
-
 
 def pytest_collection_modifyitems(session, config, items):
     """Exécute les tests du frontend après tous les autres.
@@ -70,8 +61,6 @@ def static_url():
 @pytest.fixture
 def page(page: Page):
     """Page Playwright sans dépendance réseau, qui échoue sur toute erreur JS."""
-    page.route("https://cdn.tailwindcss.com/**",
-               lambda route: route.fulfill(body=TAILWIND_STUB, content_type="application/javascript"))
     page.route(lambda url: "fonts.googleapis.com" in url or "fonts.gstatic.com" in url,
                lambda route: route.abort())
     errors = []

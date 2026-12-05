@@ -164,6 +164,7 @@ pygments==2.21.0
     # via pytest
 pyjwt==2.15.1
     # via lantern-hollow
+pytailwindcss==0.4.2
 pytest==9.2.0
     # via pytest-playwright
 pytest-playwright==0.10.0

@@ -103,7 +103,7 @@ ruff check .                                # vérification du code
 - **LiteLLM** : accès aux LLM (Groq, Gemini, OpenRouter) avec bascule automatique entre modèles
 - **PostgreSQL** (Docker Compose), **SQLAlchemy**, **Alembic** : base de données et migrations ; SQLite possible sans Docker
 - **bcrypt**, **PyJWT** (cookie `HttpOnly`) : comptes et connexion ; e-mails testés avec **Mailpit**
-- **HTML, CSS et JavaScript** sans framework, **Tailwind CSS** : interface web
+- **HTML, CSS et JavaScript** sans framework, **Tailwind CSS** (compilé, sans Node) : interface web
 - **pytest**, **Playwright**, **ruff** : tests et vérification du code
 
 Installation possible avec uv ou avec pip.
@@ -144,15 +144,8 @@ Arborescence détaillée, fichier par fichier : [docs/architecture.md](docs/arch
 
 ## TODO
 
-~~**Suivi des coûts**~~ ✅ : tokens, coût USD, CO₂, latence — panel admin `/admin#costs`.
-
-~~**Résumé de la mémoire des agents**~~ ✅ : compression `PUBLIC_MESSAGE` pour les tours déjà résumés.
-
-~~**Opinions des agents sur les autres joueurs**~~ ✅ : `DAILY_OPINION` en fin de journée — résumé + soupçons 1–5 par joueur vivant.
-
-~~**Mesurer la réactivité**~~ ✅ : pause adaptative `max(0.1, intervalle_min_provider - durée_réseau)` ; latence affichée dans le panel admin.
-
-~~**Tailwind compilé**~~ ✅ : CSS généré dans `static/css/tailwind.compiled.css` (18 KB). Recompiler avec `npm run build:css` après toute modification de classes Tailwind.
+- **Budget de tokens et mesures avant / après** : fixer avec le client un budget de tokens par partie, puis mesurer une partie réelle sur le code d'avant les optimisations et sur le code actuel (`uv run scripts/test_costs_real.py`), et noter les chiffres dans [docs/ai.md](docs/ai.md#coûts-et-optimisations).
+- **Latence de Gemini 3.5** : 23 secondes par réponse lors des tests de modèles. La mesurer en partie réelle (panel admin, « Coûts LLM ») ; si elle se confirme, le retirer du profil `capable`.
 
 ## Axes d'amélioration
 
@@ -161,6 +154,7 @@ Arborescence détaillée, fichier par fichier : [docs/architecture.md](docs/arch
 - **Plus de contenu** : davantage de rôles et de personnalités, parties à plus de joueurs.
 - **Docker pour le serveur** : une image du serveur dans `docker-compose.yml`, pour tout lancer en une commande.
 - **Journaux du serveur** : s'ils sont un jour écrits dans des fichiers, limiter leur conservation (ils contiennent des pseudos).
+- **Historique des coûts** : aujourd'hui en mémoire, pour la partie en cours seulement. L'enregistrer par partie en base permettrait de suivre le coût moyen dans le temps.
 
 ## Contributeurs
 

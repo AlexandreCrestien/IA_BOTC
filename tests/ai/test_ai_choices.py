@@ -4,7 +4,6 @@ import pytest
 
 from backend.ai.choices import (
     collect_ai_night_choices,
-    collect_ai_votes,
 )
 from backend.engine.setup import check_unique_names
 from backend.models import GameState, Phase, Player
@@ -74,43 +73,9 @@ def test_successful_night_choice_is_not_reported():
     assert failures == []
 
 
-def test_vote_names_become_ids():
-    votes = asyncio.run(collect_ai_votes(night_game(), everyone(vote=lambda options: "Cléo")))
-    assert set(votes.values()) == {"c"}
-
-
-def test_abstention_is_none():
-    votes = asyncio.run(collect_ai_votes(night_game(), everyone(vote=lambda options: None)))
-    assert all(target is None for target in votes.values())
-
-
-def test_failing_voter_abstains_and_is_reported():
-    failures = []
-    agents = {"a": FakeAgent("a"), "b": FakeAgent("b", vote=lambda options: None)}
-    votes = asyncio.run(collect_ai_votes(night_game(), agents, failures=failures))
-    assert votes == {"a": None, "b": None}
-    assert failures == ["a"]  # b s'abstient volontairement : ce n'est pas un échec
-
-
 def test_duplicate_names_are_refused():
     with pytest.raises(ValueError):
         check_unique_names({"a": "Ada", "b": "Ada"})
-
-def test_ai_vote_options_exclude_the_voter():
-    seen = {}
-
-    def remember(pid):
-        def vote(options):
-            seen[pid] = options
-            return None
-        return vote
-
-    agents = {pid: FakeAgent(pid, vote=remember(pid)) for pid in NAMES}
-    asyncio.run(collect_ai_votes(night_game(), agents))
-    for pid, options in seen.items():
-        assert NAMES[pid] not in options
-        assert len(options) == len(NAMES) - 1
-
 
 # --- Résumé du jour et vote, en un seul appel par agent vivant ----------------------------------------
 

@@ -35,11 +35,12 @@ IA_BOTC/
 │   │   ├── human_port.py              Interface entre le moteur et le joueur humain
 │   │   └── config.py                  Noms des agents et personnalités
 │   ├── ai/                        Agents IA
-│   │   ├── llm_client.py              Seul accès aux LLM : profils, bascule entre modèles, réponses JSON
+│   │   ├── llm_client.py              Seul accès aux LLM : profils, ordre des modèles, bascule, débit, réponses JSON
+│   │   ├── cost_tracker.py            Suivi des coûts : tokens, coût, CO₂, latence de chaque appel
 │   │   ├── prompt_loader.py           Assemblage des prompts depuis skills/
-│   │   ├── memory_manager.py          Ce que chaque joueur sait
+│   │   ├── memory_manager.py          Ce que chaque joueur sait (avec la compression des jours résumés)
 │   │   ├── agent.py                   Un agent : parler, agir la nuit, voter
-│   │   ├── choices.py                 Choix de nuit et votes des agents
+│   │   ├── choices.py                 Choix de nuit, résumé du jour et vote des agents
 │   │   ├── conversations.py           Discussions publiques et privées
 │   │   └── agent_whispers.py          Entretien simulé entre deux agents
 │   ├── server/                    Serveur FastAPI
@@ -58,7 +59,8 @@ IA_BOTC/
 │   │   ├── stats_routes.py            Statistiques, historique, succès, export des données
 │   │   ├── reports.py                 Signalements des messages des IA
 │   │   ├── ratings.py                 Évaluations des agents en fin de partie
-│   │   └── admin.py                   Routes du panel admin
+│   │   ├── admin.py                   Routes du panel admin
+│   │   └── cost_routes.py             Routes du panel admin : coûts LLM de la partie en cours
 │   ├── accounts/                  Comptes
 │   │   ├── service.py                 Opérations sur les comptes et durées de conservation
 │   │   ├── pseudo.py                  Règles du pseudo
@@ -85,7 +87,8 @@ IA_BOTC/
 │   ├── reset-password.html            Nouveau mot de passe (lien reçu par e-mail)
 │   ├── verify-email.html              Confirmation de l'adresse (lien reçu par e-mail)
 │   ├── not-found.html                 Page 404
-│   ├── css/                           style.css (commun), dashboard.css, admin.css
+│   ├── css/                           style.css (commun), dashboard.css, admin.css ;
+│   │                                  tailwind.compiled.css (généré par scripts/build_css.py, depuis tailwind.input.css)
 │   ├── img/                           Image de fond
 │   └── js/
 │       ├── core.js                        État du jeu et utilitaires
@@ -99,9 +102,9 @@ IA_BOTC/
 │       ├── dashboard.js                   Tableau de bord
 │       ├── admin.js                       Panel admin
 │       ├── section-nav.js                 Raccourcis de l'en-tête (tableau de bord, admin)
-│       ├── reset-password.js, verify-email.js   Pages des liens reçus par e-mail
-│       └── tailwind.config.js             Thème Tailwind
-├── scripts/                       Parties dans le terminal, simulations, joueurs de démonstration
+│       └── reset-password.js, verify-email.js   Pages des liens reçus par e-mail
+├── scripts/                       Parties dans le terminal, simulations, joueurs de démonstration,
+│                                  compilation du CSS, mesure des coûts d'une partie réelle
 ├── tests/                         Tests, rangés comme le code
 │   ├── models/, rules/, engine/, ai/      Moteur et agents
 │   ├── accounts/, db/, stats/, server/    Comptes, base, statistiques, serveur
@@ -111,6 +114,7 @@ IA_BOTC/
 ├── docker/postgres-init.sql       Création de la base des tests
 ├── docker-compose.yml             PostgreSQL et Mailpit
 ├── alembic.ini                    Configuration des migrations
+├── tailwind.config.js             Thème Tailwind (lu à la compilation du CSS)
 ├── pyproject.toml                 Dépendances, configuration de pytest et ruff
 ├── uv.lock                        Versions exactes des dépendances (uv)
 ├── requirements.txt               Mêmes versions, pour pip
@@ -203,6 +207,7 @@ Le détail de chaque route (paramètres, réponses) est dans la documentation au
 | `/api/game` | `game_routes.py` | Partie en cours, abandon depuis le tableau de bord |
 | `/api/me` | `stats_routes.py` | Statistiques, comparaison, historique, succès, export des données |
 | `/admin` | `admin.py` | Partie en cours, comptes, historique d'un joueur, signalements, évaluations (compte admin uniquement) |
+| `/admin/costs` | `cost_routes.py` | Coûts LLM de la partie en cours, remise à zéro (compte admin uniquement) |
 
 Réponses en JSON. Une erreur renvoie `{"detail": "<message en français>"}`, affiché tel quel par le front. Sans connexion, une route réservée renvoie **401** ; un compte joueur sur une route admin, **403**. Tant que l'adresse n'est pas confirmée (sauf compte admin), les routes du tableau de bord (`/api/me/stats`, `games`, `achievements`), l'abandon et le changement de pseudo ou de mot de passe renvoient **403** ; restent possibles : `/api/auth/me`, la correction de l'adresse, le renvoi du lien, l'export et la suppression du compte. Le WebSocket refuse une nouvelle partie avec ce compte (seule la partie rattachée à l'inscription peut être reprise).
 

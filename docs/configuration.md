@@ -53,17 +53,29 @@ uv add <paquet>            # ou : uv add --dev <paquet> pour un outil de test
 uv export --format requirements-txt --no-hashes --no-emit-project --all-groups -o requirements.txt
 ```
 
+## Interface : Tailwind CSS
+
+Tailwind est compilé dans `static/css/tailwind.compiled.css`, commité : rien à installer pour lancer le jeu. Après avoir ajouté ou retiré des classes Tailwind dans `static/` (HTML ou JavaScript), recompiler :
+
+```bash
+uv run scripts/build_css.py           # --watch : recompile à chaque modification
+```
+
+Sans Node ni npm : `pytailwindcss` (dépendance de développement) télécharge la première fois l'exécutable officiel de Tailwind, en version 3.4.19 (fixée dans le script), qui lit `tailwind.config.js` (thème) et `static/css/tailwind.input.css`.
+
 ## Scripts
 
-À lancer depuis la racine du projet. Les trois premiers appellent les vrais modèles (clés d'API nécessaires) :
+À lancer depuis la racine du projet. Les quatre premiers appellent les vrais modèles (clés d'API nécessaires) :
 
 ```bash
 uv run scripts/play_with_human.py   # jouer contre les 5 IA dans le terminal
 uv run scripts/play_ai_game.py      # les IA jouent seules
 uv run scripts/check_nights.py      # les IA jouent seulement des nuits : contrôle de leurs cibles
+uv run scripts/test_costs_real.py   # partie de 2 tours entre IA : tokens, coût et CO₂ mesurés
 uv run scripts/simulate_game.py     # partie simulée sans LLM : affiche chaque message reçu par le front
 uv run scripts/check_full_game.py   # partie simulée sans LLM, avec des centaines de vérifications
 uv run scripts/demo_players.py      # 10 joueurs de démonstration (comparaison du tableau de bord) ; --remove pour les retirer
+uv run scripts/build_css.py         # compiler Tailwind (voir plus haut)
 ```
 
 Les joueurs de démonstration ont une adresse en `@demo.lantern-hollow.invalid` (domaine réservé, aucun e-mail ne peut y partir) et un mot de passe aléatoire ; `--remove` les efface entièrement, parties comprises.

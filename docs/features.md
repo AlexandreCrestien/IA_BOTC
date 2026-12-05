@@ -51,11 +51,12 @@ Réservés aux joueurs connectés. Ils servent à améliorer les prompts à la m
 
 ## Panel admin
 
-`http://127.0.0.1:8000/admin`, avec le compte admin du `.env`. Raccourcis vers l'accueil, les signalements et la partie en cours.
+`http://127.0.0.1:8000/admin`, avec le compte admin du `.env`. Raccourcis vers l'accueil, les signalements, les coûts LLM et la partie en cours.
 
 - **Partie en cours** (ou dernière terminée), sans rien cacher : rôles, personnalités, historique public, mémoire de chaque agent, actions de nuit, votes, IA indisponibles.
 - **Comptes** : réinitialiser un mot de passe (mot de passe temporaire affiché une fois), supprimer un compte, et « Historique » : parties du joueur avec leur détail complet, et registre des modifications du compte (type et date).
 - **Signalements**, filtrables par statut, agent, personnalité, modèle et problème, avec un lien vers la partie et un statut « traité ».
+- **Coûts LLM** de la partie en cours : appels, tokens, coût estimé, impact CO₂ et latence, par profil et par modèle, et les derniers appels ([ai.md](ai.md#coûts-et-optimisations)).
 - **Évaluations** : moyennes par personnalité et par modèle, commentaires.
 
 ## Données personnelles (RGPD)

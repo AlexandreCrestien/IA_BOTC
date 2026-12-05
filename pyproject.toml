@@ -33,6 +33,7 @@ dev = [
     "pytest-playwright==0.10.0", # tests du frontend (tests/frontend/)
     "playwright==1.65.1",        # après installation : uv run playwright install chromium
     "ruff==0.17.6",              # linter : uv run ruff check .
+    "pytailwindcss==0.4.2",      # compilation de Tailwind sans Node : uv run scripts/build_css.py
 ]
 
 [tool.uv]
