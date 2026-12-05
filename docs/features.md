@@ -51,11 +51,12 @@ Réservés aux joueurs connectés. Ils servent à améliorer les prompts à la m
 
 ## Panel admin
 
-`http://127.0.0.1:8000/admin`, avec le compte admin du `.env`. Raccourcis vers l'accueil, les signalements et la partie en cours.
+`http://127.0.0.1:8000/admin`, avec le compte admin du `.env`. Raccourcis vers l'accueil, les signalements, les coûts LLM et la partie en cours.
 
 - **Partie en cours** (ou dernière terminée), sans rien cacher : rôles, personnalités, historique public, mémoire de chaque agent, actions de nuit, votes, IA indisponibles.
 - **Comptes** : réinitialiser un mot de passe (mot de passe temporaire affiché une fois), supprimer un compte, et « Historique » : parties du joueur avec leur détail complet, et registre des modifications du compte (type et date).
 - **Signalements**, filtrables par statut, agent, personnalité, modèle et problème, avec un lien vers la partie et un statut « traité ».
+- **Coûts LLM** de la partie en cours : appels, tokens, coût estimé, impact CO₂ et latence, par profil et par modèle, et les derniers appels ; coût moyen par partie et historique des 20 dernières parties ([ai.md](ai.md#coûts-et-optimisations)).
 - **Évaluations** : moyennes par personnalité et par modèle, commentaires.
 
 ## Données personnelles (RGPD)
@@ -65,6 +66,7 @@ Réservés aux joueurs connectés. Ils servent à améliorer les prompts à la m
 | Compte (pseudo, adresse, empreinte du mot de passe), succès | Tant que le compte existe ; supprimé après un an sans connexion, un mois après un e-mail d'avertissement |
 | Compte jamais confirmé | 72 heures |
 | Résumé des parties (date, rôle, camp, issue, tours) | Anonymisé à la suppression du compte (détaché, daté au jour près), gardé pour les statistiques |
+| Coûts LLM d'une partie (tokens, coût, CO₂, durée) | Aucune donnée personnelle (ni compte, ni pseudo, ni message) : gardés sans limite |
 | Détail des parties (chat, votes, mémoire des IA) | 6 mois, et supprimé avec le compte |
 | Registre des modifications du compte (type et date) | 1 an, et supprimé avec le compte |
 | Signalements | Supprimés 6 mois après leur traitement ; à la suppression du compte, détachés et sans commentaire |

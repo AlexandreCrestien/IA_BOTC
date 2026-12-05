@@ -103,7 +103,7 @@ ruff check .                                # vérification du code
 - **LiteLLM** : accès aux LLM (Groq, Gemini, OpenRouter) avec bascule automatique entre modèles
 - **PostgreSQL** (Docker Compose), **SQLAlchemy**, **Alembic** : base de données et migrations ; SQLite possible sans Docker
 - **bcrypt**, **PyJWT** (cookie `HttpOnly`) : comptes et connexion ; e-mails testés avec **Mailpit**
-- **HTML, CSS et JavaScript** sans framework, **Tailwind CSS** : interface web
+- **HTML, CSS et JavaScript** sans framework, **Tailwind CSS** (compilé, sans Node) : interface web
 - **pytest**, **Playwright**, **ruff** : tests et vérification du code
 
 Installation possible avec uv ou avec pip.
@@ -144,21 +144,13 @@ Arborescence détaillée, fichier par fichier : [docs/architecture.md](docs/arch
 
 ## TODO
 
-~~**Suivi des coûts**~~ ✅ : tokens, coût USD, CO₂, latence — panel admin `/admin#costs`.
-
-~~**Résumé de la mémoire des agents**~~ ✅ : compression `PUBLIC_MESSAGE` pour les tours déjà résumés.
-
-~~**Opinions des agents sur les autres joueurs**~~ ✅ : `DAILY_OPINION` en fin de journée — résumé + soupçons 1–5 par joueur vivant.
-
-~~**Mesurer la réactivité**~~ ✅ : pause adaptative `max(0.1, intervalle_min_provider - durée_réseau)` ; latence affichée dans le panel admin.
-
-~~**Tailwind compilé**~~ ✅ : CSS généré dans `static/css/tailwind.compiled.css` (18 KB). Recompiler avec `npm run build:css` après toute modification de classes Tailwind.
+- **Faire valider le budget de tokens par le client** : recommandation de 200 000 tokens par partie (environ 0,05 € au tarif public, pour une moyenne de 150 000 tokens, environ 0,04 €), à adapter par le client selon ses modèles et son volume ; mesures avant / après dans [docs/ai.md](docs/ai.md#mesures-avant--après-5-décembre-2026).
 
 ## Axes d'amélioration
 
 - **Une partie par joueur** : le serveur ne fait tourner qu'une partie à la fois, ce qui suffit en local.
 - **Mise en production** : HTTPS, cookie de connexion `Secure`, vrais secrets (`JWT_SECRET`, compte admin) hors du dépôt, vrai serveur d'e-mails.
-- **Plus de contenu** : davantage de rôles et de personnalités, parties à plus de joueurs.
+- **Plus de contenu** : davantage de rôles et de personnalités, parties à plus de joueurs, davantage de succès (les 14 actuels sont un premier socle).
 - **Docker pour le serveur** : une image du serveur dans `docker-compose.yml`, pour tout lancer en une commande.
 - **Journaux du serveur** : s'ils sont un jour écrits dans des fichiers, limiter leur conservation (ils contiennent des pseudos).
 

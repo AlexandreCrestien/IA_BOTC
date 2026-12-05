@@ -9,6 +9,7 @@ import random
 from typing import Optional
 
 from backend.accounts.pseudo import INVALID_PSEUDO, pseudo_is_valid
+from backend.ai.cost_tracker import tracker
 from backend.accounts.service import find_by_pseudo
 from backend.db import GameStatus, User, get_session, pseudo_key
 from backend.engine.config import AI_NAMES, PERSONALITY_NAMES
@@ -92,6 +93,7 @@ def start_game(human_id: str, names: dict[str, str], personality_names: list[str
     session = GameSession(human_id=human_id, user_id=user_id,
                           guest_token=None if user_id is not None else new_guest_token())
     set_current_session(session)
+    tracker.reset()  # coûts LLM de cette partie seulement (panel admin)
     session.forward_task = asyncio.create_task(forward_requests(session))
     session.game_task = asyncio.create_task(run_game(session, names, personality_names, seed))
     session.game_task.add_done_callback(lambda task: _on_game_end(session, task))

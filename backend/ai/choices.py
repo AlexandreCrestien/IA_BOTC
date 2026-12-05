@@ -51,15 +51,19 @@ async def collect_ai_night_choices(state: GameState, agents: dict[str, Any],
     return {pid: choice or () for pid, choice in zip(ids, results)}
 
 
-async def _vote(agent: Any, state: GameState, player_id: str) -> tuple[Optional[str], bool]:
-    """(cible ou None, échec de l'IA)."""
-    options = [state.player(target).name for target in vote_targets(state, player_id)]
+async def record_ai_day_summary(discussion: GameState, agent: Any, memory: MemoryManager) -> None:
+    """Résumé du jour seul, sans vote (profil fast) : pour un Valet IA vivant qui ne peut pas voter (son maître
+    n'a pas voté). Il garde ainsi ses soupçons et sa mémoire compressée comme les autres agents.
+    Un échec n'est pas signalé au joueur : ce n'est pas un vote, l'agent n'a simplement pas de résumé ce jour-là."""
+    if not discussion.player(agent.player_id).alive:
+        return  # comme pour les autres agents : un mort ne résume pas sa journée
+    alive_names = [p.name for p in discussion.alive_players() if p.id != agent.player_id]
     try:
-        name = await agent.vote(options)
-        return (None if name is None else _id_of(state, name)), False
+        summary = await agent.summarize_day(alive_names, discussion.turn)
     except Exception:
-        logger.exception("%s n'a pas pu voter", player_id)
-        return None, True
+        logger.exception("%s n'a pas pu résumer sa journée", agent.player_id)
+        return
+    memory.add_personal(EventType.DAILY_OPINION, game_master, summary, agent.player_id)
 
 
 async def collect_ai_summaries_and_votes(
@@ -97,14 +101,3 @@ async def collect_ai_summaries_and_votes(
     if failures is not None:
         failures.extend(pid for pid, (_, failed) in zip(agent_ids, results) if failed)
     return {pid: vote for pid, (vote, _) in zip(agent_ids, results)}
-
-
-async def collect_ai_votes(state: GameState, agents: dict[str, Any],
-                           failures: Optional[list[str]] = None) -> dict[str, Optional[str]]:
-    """Votes des agents IA, demandés ensemble (llm_client limite le nombre d'appels simultanés).
-    Un agent en erreur s'abstient ; failures reçoit ces agents."""
-    ids = [player.id for player in state.players if player.can_vote and player.id in agents]
-    results = await asyncio.gather(*(_vote(agents[pid], state, pid) for pid in ids))
-    if failures is not None:
-        failures.extend(pid for pid, (_, failed) in zip(ids, results) if failed)
-    return {pid: target for pid, (target, _) in zip(ids, results)}

@@ -14,7 +14,7 @@ import random
 from typing import Optional, Protocol
 
 from backend.ai.agent_whispers import choose_whisper_pair, write_whisper_summaries
-from backend.ai.choices import collect_ai_night_choices, collect_ai_votes, collect_ai_summaries_and_votes
+from backend.ai.choices import collect_ai_night_choices, collect_ai_summaries_and_votes, record_ai_day_summary
 from backend.ai.conversations import (
     choose_agent_for_human,
     private_replies,
@@ -185,7 +185,8 @@ async def _collect_votes(discussion: GameState, day_state: GameState, agents: di
                          human_id: str, human: HumanPort,
                          memory: MemoryManager) -> tuple[dict[str, Optional[str]], list[str]]:
     """Votes du jour : résumé + vote en un seul appel IA (collect_ai_summaries_and_votes), puis l'humain.
-    Les Valets liés à un maître votent ensuite, seulement si leur maître a voté.
+    Les Valets liés à un maître votent ensuite, seulement si leur maître a voté ; un Valet IA bloqué fait
+    quand même son résumé du jour (record_ai_day_summary).
     Renvoie ({votant: cible ou None}, IA dont le vote a échoué)."""
     bound = bound_valets(day_state)
     failures: list[str] = []
@@ -199,10 +200,15 @@ async def _collect_votes(discussion: GameState, day_state: GameState, agents: di
             answers[valet_id] = None  # son maître n'a pas voté : le Valet ne peut pas voter
             if valet_id == human_id:
                 await human.show_valet_blocked(day_state, master_id)
+            elif valet_id in agents:
+                # Pas de vote, mais son résumé du jour quand même (soupçons pour la suite, mémoire compressée)
+                await record_ai_day_summary(discussion, agents[valet_id], memory)
         elif valet_id == human_id:
             answers[valet_id] = await human.vote(day_state, human_id)
         elif valet_id in agents:
-            answers.update(await collect_ai_votes(day_state, {valet_id: agents[valet_id]}, failures=failures))
+            # Comme les autres agents : résumé du jour (opinions, compression de sa mémoire) et vote en un appel
+            answers.update(await collect_ai_summaries_and_votes(discussion, day_state, {valet_id: agents[valet_id]},
+                                                                memory, failures=failures))
     await _report_failures(day_state, human, failures, "vote")
     return answers, failures
 

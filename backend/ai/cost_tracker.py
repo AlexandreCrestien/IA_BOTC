@@ -1,6 +1,7 @@
 """Suivi des coûts LLM en mémoire : tokens, coût (calculé par LiteLLM), impact CO₂.
 S'enregistre automatiquement dans les callbacks LiteLLM à l'import — aucun appel externe ajouté."""
 import logging
+import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from threading import Lock
@@ -11,6 +12,10 @@ logger = logging.getLogger(__name__)
 
 # ~0,3 gCO₂e par 1 000 tokens, ordre de grandeur pour l'inférence cloud.
 _CO2_G_PER_1K = 0.3
+
+# Taux de conversion pour l'affichage en euros : LiteLLM calcule les coûts en dollars (tarifs publics).
+# Les montants restent enregistrés en dollars ; seul le panel admin les convertit.
+EUR_PER_USD = float(os.getenv("EUR_PER_USD", "0.92"))
 
 _MAX_RECENT = 50  # appels récents conservés pour l'admin
 
@@ -126,7 +131,7 @@ class _CostTracker(litellm.CustomLogger):
     # ── API publique ──────────────────────────────────────────────────────────
 
     def snapshot(self) -> dict:
-        """Résumé de tous les appels depuis le démarrage (ou la dernière remise à zéro)."""
+        """Résumé de tous les appels depuis la dernière remise à zéro (début de la partie en cours, game_runner.py)."""
         with self._lock:
             calls = list(self._calls)
 
