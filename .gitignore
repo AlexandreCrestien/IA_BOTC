@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Environnements virtuels
+venv/
+.venv
+env/
+
+# Secrets : seul .env.example est suivi
+.env
+.env.local
+.env.*.local
+
+# Base de données locale (comptes, parties, succès)
+data/
+
+# Sorties générées par le jeu et les scripts
+histories/
+# Ancien nom du dossier des historiques (à supprimer du disque s'il ne sert plus)
+historiques/
+scripts/logs/
+*.log
+
+# Éditeurs (on garde la config VS Code partagée)
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea/
+*.sublime-*
+*.swp
+*~
+
+# Systèmes
+.DS_Store
+Thumbs.db
+*.bak
+*.tmp

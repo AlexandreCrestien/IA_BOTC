@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lantern Hollow</title>
+
+    <!-- Polices Google Fonts recommandées par Lovable -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=IM+Fell+English+SC&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS v3 compilé -->
+    <link rel="stylesheet" href="/css/tailwind.compiled.css">
+
+    <!-- Ton fichier CSS adapté -->
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="min-h-screen flex flex-col font-sans overflow-hidden">
+
+    <!-- ================= 1. ÉCRAN D'ACCUEIL (LOGIN) ================= -->
+    <div id="screen-welcome" class="fixed inset-0 z-50 flex items-center justify-center bg-cover bg-center bg-no-repeat bg-game-background">
+        <div class="panel p-8 rounded-2xl max-w-lg w-full mx-4 shadow-2xl flex flex-col items-center space-y-6 text-base">
+            
+            <div class="text-center space-y-3 w-full">
+                <div class="ornament text-xs tracking-[0.3em] uppercase font-serif">
+                    LANTERNSWOOD · 1888
+                </div>
+
+                <h1 class="font-display text-3xl font-bold tracking-wide text-gilt uppercase">
+                    Lantern Hollow
+                </h1>
+                
+                <p class="text-sm text-gray-300 leading-relaxed font-semibold font-serif italic">
+                    Bienvenue à Lantern Hollow !
+                </p>
+                
+                <p class="text-sm text-gray-400 leading-relaxed">
+                    Jouez seul à une variante du loup-garou contre cinq personnages pilotés par des intelligences artificielles. Faites gagner votre camp en démasquant les démons ou en bluffant pour éviter d'être exécuté par les villageois.
+                </p>
+            </div>
+
+            <!-- Confirmation affichée à l'arrivée (compte supprimé) -->
+            <p id="welcome-notice" role="status" class="modal-notice notice-night hidden w-full text-center"></p>
+
+            <!-- Joueur connecté : connexion automatique à sa partie (lancée depuis le tableau de bord) -->
+            <div id="welcome-account" class="hidden w-full text-center space-y-3">
+                <p id="welcome-account-text" class="font-serif italic text-base"></p>
+                <p id="welcome-account-error" role="alert" class="welcome-error hidden text-sm"></p>
+                <a href="/dashboard.html" class="btn-ghost w-full">Tableau de bord</a>
+            </div>
+
+            <!-- Partie d'invité en cours (onglet fermé) : reprise avec le même pseudo -->
+            <div id="welcome-resume" class="modal-notice notice-night hidden w-full text-center">
+                <p id="welcome-resume-text" class="mb-3"></p>
+                <button type="button" data-action="resume-guest-game" class="btn-seal w-full">Reprendre la partie</button>
+            </div>
+
+            <!-- Trois façons d'entrer : invité, connexion, inscription -->
+            <div class="welcome-tabs w-full" role="tablist">
+                <button type="button" data-action="welcome-tab" data-tab="guest" id="welcome-tab-guest" class="welcome-tab is-active" role="tab" aria-selected="true">Invité</button>
+                <button type="button" data-action="welcome-tab" data-tab="login" id="welcome-tab-login" class="welcome-tab" role="tab" aria-selected="false">Connexion</button>
+                <button type="button" data-action="welcome-tab" data-tab="register" id="welcome-tab-register" class="welcome-tab" role="tab" aria-selected="false">Inscription</button>
+            </div>
+
+            <!-- Invité : la touche Entrée rejoint la partie -->
+            <form id="welcome-form" class="welcome-panel w-full space-y-3" data-panel="guest">
+                <label for="welcome-player-id" class="text-xs font-semibold text-gray-400 uppercase tracking-wider block">Votre pseudo</label>
+                <input type="text" id="welcome-player-id" placeholder="ex : Sasha" autocomplete="nickname" maxlength="20" autofocus
+                    class="welcome-input w-full font-mono">
+
+                <button type="submit" id="welcome-join-btn" class="w-full bg-seal text-white font-display tracking-wider py-3.5 rounded-xl transition shadow-seal uppercase text-sm font-bold disabled:opacity-60 disabled:cursor-progress">
+                    Rejoindre la partie
+                </button>
+                <p class="text-xs text-gray-400 text-center">En invité, vos parties ne sont pas enregistrées.</p>
+
+                <!-- Erreur de connexion (serveur injoignable, pseudo vide…) -->
+                <p id="welcome-error" role="alert" class="welcome-error hidden text-sm text-center"></p>
+            </form>
+
+            <!-- Connexion : vers le tableau de bord -->
+            <form id="login-form" class="welcome-panel hidden w-full space-y-3" data-panel="login">
+                <label for="login-identifier" class="text-xs font-semibold text-gray-400 uppercase tracking-wider block">Pseudo ou adresse e-mail</label>
+                <input type="text" id="login-identifier" autocomplete="username" maxlength="254" class="welcome-input w-full">
+                <label for="login-password" class="text-xs font-semibold text-gray-400 uppercase tracking-wider block">Mot de passe</label>
+                <input type="password" id="login-password" autocomplete="current-password" class="welcome-input w-full font-mono">
+                <button type="submit" id="login-btn" class="w-full bg-seal text-white font-display tracking-wider py-3.5 rounded-xl transition shadow-seal uppercase text-sm font-bold disabled:opacity-60 disabled:cursor-progress">
+                    Se connecter
+                </button>
+                <p id="login-error" role="alert" class="welcome-error hidden text-sm text-center"></p>
+                <button type="button" data-action="welcome-tab" data-tab="forgot" id="forgot-link" class="w-full text-sm underline opacity-70 hover:opacity-100">
+                    Mot de passe oublié ?
+                </button>
+            </form>
+
+            <!-- Mot de passe oublié : un lien est envoyé par e-mail (même réponse que l'adresse existe ou non) -->
+            <form id="forgot-form" class="welcome-panel hidden w-full space-y-3" data-panel="forgot">
+                <p class="text-sm text-gray-300 text-center">Indiquez l'adresse e-mail de votre compte : vous recevrez un lien pour choisir un nouveau mot de passe.</p>
+                <label for="forgot-email" class="text-xs font-semibold text-gray-400 uppercase tracking-wider block">Adresse e-mail</label>
+                <input type="email" id="forgot-email" autocomplete="email" maxlength="254" class="welcome-input w-full">
+                <button type="submit" id="forgot-btn" class="w-full bg-seal text-white font-display tracking-wider py-3.5 rounded-xl transition shadow-seal uppercase text-sm font-bold disabled:opacity-60 disabled:cursor-progress">
+                    Recevoir un lien
+                </button>
+                <p id="forgot-error" role="alert" class="welcome-error hidden text-sm text-center"></p>
+                <p id="forgot-message" role="status" class="modal-notice notice-night hidden text-sm text-center"></p>
+                <button type="button" data-action="welcome-tab" data-tab="login" class="w-full text-sm underline opacity-70 hover:opacity-100">
+                    Retour à la connexion
+                </button>
+            </form>
+
+            <!-- Inscription : crée le compte et ouvre le tableau de bord -->
+            <form id="register-form" class="welcome-panel hidden w-full space-y-3" data-panel="register">
+                <label for="register-pseudo" class="text-xs font-semibold text-gray-400 uppercase tracking-wider block">Pseudo</label>
+                <input type="text" id="register-pseudo" autocomplete="username" maxlength="20" class="welcome-input w-full">
+                <div class="label-with-tip">
+                    <label for="register-email" class="text-xs font-semibold text-gray-400 uppercase tracking-wider block">Adresse e-mail</label>
+                    <span class="info-tip">
+                        <button type="button" class="info-tip-icon" aria-label="Pourquoi votre adresse e-mail ?" aria-describedby="register-email-tip">?</button>
+                        <span id="register-email-tip" role="tooltip" class="info-tip-text">Votre adresse sert uniquement à vous connecter, à recevoir un lien si vous oubliez votre mot de passe, à être prévenu de tout changement de votre adresse ou de votre mot de passe, et un mois avant la suppression d'un compte inactif. Elle n'est jamais transmise à personne, ni utilisée pour de la publicité.</span>
+                    </span>
+                </div>
+                <input type="email" id="register-email" autocomplete="email" maxlength="254" class="welcome-input w-full" aria-describedby="register-email-tip">
+                <label for="register-password" class="text-xs font-semibold text-gray-400 uppercase tracking-wider block">Mot de passe (8 caractères au moins)</label>
+                <input type="password" id="register-password" autocomplete="new-password" class="welcome-input w-full font-mono">
+                <label for="register-password-confirm" class="text-xs font-semibold text-gray-400 uppercase tracking-wider block">Confirmer le mot de passe</label>
+                <input type="password" id="register-password-confirm" autocomplete="new-password" class="welcome-input w-full font-mono">
+                <button type="submit" id="register-btn" class="w-full bg-seal text-white font-display tracking-wider py-3.5 rounded-xl transition shadow-seal uppercase text-sm font-bold disabled:opacity-60 disabled:cursor-progress">
+                    Créer mon compte
+                </button>
+                <p id="register-error" role="alert" class="welcome-error hidden text-sm text-center"></p>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= 2. INTERFACE GÉNÉRALE DU JEU ================= -->
+    <div id="screen-game" class="hidden flex flex-col h-screen overflow-hidden">
+        
+        <!-- Top bar / Annonces & état du jeu -->
+        <!-- Grille 3 colonnes : les côtés gardent leur largeur de contenu, l'annonce au centre
+             rétrécit (et se tronque) au lieu de passer par-dessus l'encadré tour/phase. -->
+        <header class="game-header panel border-b px-6 h-16 shrink-0 relative grid grid-cols-[minmax(max-content,1fr)_minmax(0,42rem)_minmax(max-content,1fr)] items-center gap-4 shadow-md z-10">
+            <!-- Gauche : Titre -->
+            <div class="flex items-center space-x-2 justify-self-start">
+                <span class="font-display font-bold tracking-wider text-gilt text-base uppercase">Lantern Hollow</span>
+            </div>
+
+            <!-- Centre : Bandeau d'annonces -->
+            <div class="min-w-0">
+                <div id="game-announcement" class="announcement panel relative px-6 py-2 rounded-xl text-sm text-gold italic text-center shadow-lg w-full truncate">
+                    En attente du début de la partie...
+                </div>
+            </div>
+
+            <!-- Droite : Encadré tour/phase/vivants + Badge de statut -->
+            <div class="flex items-center gap-3 justify-self-end whitespace-nowrap">
+                <div class="py-1.5 rounded-xl flex items-center justify-between gap-3 font-mono whitespace-nowrap shrink-0">
+                    
+                    <!-- 1. Tour de jeu -->
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-sm uppercase tracking-wide leading-none">Tour</span>
+                        <span id="game-day" class="font-mono text-sm font-bold leading-none text-gilt">0</span>
+                    </div>
+
+                    <!-- 2. Phase & Icône dynamiques -->
+                    <div class="flex items-center gap-1.5">
+                        <!-- Conteneur de l'icône piloté par JS -->
+                        <div id="phase-icon-container" class="phase-icon phase-tone panel flex size-8 items-center justify-center rounded-full shrink-0 self-center" data-phase="discussion">
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-sm uppercase tracking-wide leading-none">Phase</span>
+                            <span id="game-phase" class="phase-tone font-display text-lg leading-none uppercase" data-phase="discussion">----</span>
+                        </div>
+                    </div>
+
+                    <!-- 3. Joueurs vivants -->
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-sm uppercase tracking-wide leading-none">Vivants</span>
+                        <strong id="alive-count" class="font-mono text-sm font-bold leading-none text-gilt">--</strong>
+                    </div>
+                </div>
+
+                <!-- Badge de connexion -->
+                <div id="connection-status" class="connection-badge" data-state="online" role="status">
+                    Connecté
+                </div>
+
+                <!-- Menu : tableau de bord, déconnexion ou compte (invité), abandon -->
+                <div class="game-menu-wrap">
+                    <button type="button" id="menu-btn" data-action="toggle-menu" class="header-icon-btn"
+                        title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="game-menu">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true"><path d="M4 6h16"></path><path d="M4 12h16"></path><path d="M4 18h16"></path></svg>
+                    </button>
+                    <div id="game-menu" class="game-menu panel hidden" role="menu">
+                        <p id="menu-player" class="game-menu-label"></p>
+                        <!-- Joueur connecté -->
+                        <a href="/dashboard.html" target="_blank" rel="noopener" id="menu-dashboard" class="game-menu-item hidden" role="menuitem" data-action="close-menu">Tableau de bord</a>
+                        <button type="button" id="menu-logout" data-action="logout" class="game-menu-item hidden" role="menuitem">Déconnexion</button>
+                        <!-- Invité -->
+                        <button type="button" id="menu-register" data-action="open-account" data-mode="register" class="game-menu-item" role="menuitem">Créer un compte</button>
+                        <button type="button" id="menu-login" data-action="open-account" data-mode="login" class="game-menu-item" role="menuitem">Se connecter</button>
+                        <button type="button" id="abandon-btn" data-action="ask-abandon" class="game-menu-item is-danger" role="menuitem">Abandonner la partie</button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Grille principale à 3 colonnes (Sidebar gauche | Table ronde Centrale | Sidebar droite) -->
+        <main class="grid grid-cols-1 md:grid-cols-12 grid-rows-[minmax(0,1fr)] h-[calc(100vh-4rem)] overflow-hidden">
+
+            <!-- SIDEBAR GAUCHE : Conversations & historiques (3 colonnes) -->
+            <section class="md:col-span-3 panel border-r flex flex-col h-full min-h-0 overflow-hidden">
+                <!-- Onglets principaux de la sidebar (Chat / Nuits / Votes) -->
+                <div class="flex border-b bg-black/20 text-sm tracking-wider uppercase font-serif shrink-0" role="tablist">
+                    <button type="button" data-action="switch-tab" data-tab="chat" id="tab-btn-chat" class="left-tab is-active" role="tab" aria-selected="true">Chat<span id="unread-chat-tab" class="unread-badge ml-1.5 align-middle" hidden title="Nouveaux messages sur la place publique"><span class="sr-only">Nouveaux messages sur la place publique</span></span></button>
+                    <button type="button" data-action="switch-tab" data-tab="night" id="tab-btn-night" class="left-tab" role="tab" aria-selected="false">Nuits</button>
+                    <button type="button" data-action="switch-tab" data-tab="votes" id="tab-btn-votes" class="left-tab" role="tab" aria-selected="false">Votes</button>
+                </div>
+
+                <!-- Contenu onglet : Chat -->
+                <div id="tab-content-chat" role="tabpanel" class="flex-1 flex flex-col min-h-0 overflow-hidden">
+                    
+                    <!-- Navigation des canaux et chuchotements -->
+                    <nav aria-label="Canaux" class="border-b p-3 bg-black/10 shrink-0 flex flex-col">
+                        <!-- Bouton Place publique -->
+                        <button
+                            type="button"
+                            id="tab-public"
+                            data-action="switch-channel"
+                            data-channel="public"
+                            class="channel-btn is-active"
+                            aria-current="true"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4 shrink-0 text-gold" aria-hidden="true">
+                                <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                                <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"></path>
+                            </svg>
+                            <span class="font-serif text-base">Place publique</span>
+                            <span id="unread-public" class="unread-badge ml-auto" hidden title="Nouveaux messages sur la place publique"><span class="sr-only">Nouveaux messages</span></span>
+                        </button>
+
+                        <p class="mt-3 mb-1 px-1 text-[12px] uppercase tracking-[0.2em] opacity-70 font-serif">Discussions privées</p>
+                        
+                        <!-- Salons privés (ajoutés par handlePrivateChannelOpened) -->
+                        <ul id="chat-channels" class="scrollbar-thin flex max-h-24 flex-col gap-1.5 overflow-y-auto pr-1">
+                        </ul>
+                    </nav>
+
+                    <!-- En-tête du canal actif -->
+                    <div id="active-channel-header" class="flex items-center gap-2 px-4 py-2.5 text-sm border-b bg-black/5 shrink-0">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-messages-square size-4 text-gold shrink-0" aria-hidden="true">
+                            <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                            <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"></path>
+                        </svg>
+                        <span id="active-channel-title" class="font-serif text-base">Place publique</span>
+                    </div>
+
+                    <!-- Zone des messages du chat -->
+                    <div id="chat-messages" class="scrollbar-thin h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 font-mono text-xs" aria-live="polite">
+                        <div class="ornament animate-rise px-2 text-center my-2">
+                            <p class="max-w-[85%] mx-auto font-serif text-sm italic text-gold">Canal public initialisé...</p>
+                        </div>
+                    </div>
+
+                    <!-- Zone de saisie / Composer -->
+                    <form id="chat-form" class="border-t p-3 shrink-0">
+                        <!-- Saisie attendue par le moteur (message public ou privé), facultative -->
+                        <div id="turn-prompt" class="turn-prompt hidden" role="status">
+                            <span id="turn-prompt-text" class="font-serif italic"></span>
+                            <button type="button" id="turn-prompt-skip" data-action="skip-turn" class="turn-prompt-skip">Passer</button>
+                        </div>
+                        <div class="flex items-end gap-2 rounded-lg chat-composer p-1.5 transition-colors">
+                            <!-- Icône de plume -->
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-feather mb-2 ml-1.5 size-4 shrink-0 text-gold-dim" aria-hidden="true">
+                                <path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"></path>
+                                <path d="M16 8 2 22"></path>
+                                <path d="M17.5 15H9"></path>
+                            </svg>
+                            
+                            <!-- Zone de texte -->
+                            <textarea
+                                id="chat-input"
+                                rows="1"
+                                maxlength="500"
+                                placeholder="Parler au village…"
+                                aria-label="Votre message"
+                                class="max-h-32 min-h-9 flex-1 resize-none bg-transparent px-1 py-2 text-sm focus:outline-none disabled:cursor-not-allowed"
+                            ></textarea>
+                            
+                            <!-- Bouton d'envoi -->
+                            <button 
+                                type="submit" 
+                                aria-label="Envoyer"
+                                class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md cursor-pointer transition-all disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed chat-send-btn font-serif text-base font-semibold tracking-wide h-9 w-9 shrink-0"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-send size-4" aria-hidden="true">
+                                    <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"></path>
+                                    <path d="m21.854 2.147-10.94 10.939"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Contenu onglet : Nuits -->
+                <div id="tab-content-night" class="hidden flex-1 p-2 overflow-y-auto text-sm space-y-2 font-mono scrollbar-thin" role="tabpanel">
+                    <div class="text-center py-8 text-sm italic font-serif opacity-70">Aucun événement nocturne pour le moment.</div>
+                </div>
+
+                <!-- Contenu onglet : Votes -->
+                <div id="tab-content-votes" class="hidden flex-1 p-2 overflow-y-auto text-sm space-y-2 font-mono scrollbar-thin" role="tabpanel">
+                    <div class="text-center py-8 text-sm italic font-serif opacity-70">Aucun vote enregistré pour le moment.</div>
+                </div>
+            </section>
+
+            <!-- ZONE CENTRALE : Table ronde & Codex (6 colonnes)
+                 data-phase (nuit | discussion | vote) pilote la lueur d'ambiance, cf. .center-stage -->
+            <section id="center-stage" data-phase="discussion" class="center-stage md:col-span-6 panel flex flex-col items-center p-4 relative overflow-hidden h-full min-h-0">
+                <div class="absolute top-4 left-4 z-10 font-serif text-xs uppercase tracking-[0.3em] text-gold-dim">Table ronde &amp; Codex</div>
+
+                <!-- Table ronde : carré responsive, les sièges sont placés en % par renderRoundTable() -->
+                <div class="flex-1 min-h-0 w-full flex items-center justify-center">
+                    <div id="round-table" class="round-table relative aspect-square w-[min(100%,calc(100dvh-14rem))] max-w-[600px]">
+                        <!-- Surface de la table (double cercle, fond pourpre) -->
+                        <div class="table-surface absolute inset-[11%] rounded-full">
+                            <div class="table-inner-ring absolute inset-[7%] rounded-full"></div>
+
+                            <!-- Bouton Codex au centre de la table (ouvre la modale des règles) -->
+                            <div class="absolute inset-0 flex items-center justify-center">
+                                <button type="button" data-action="open-codex" title="Ouvrir le Codex : règles et rôles"
+                                    class="codex-btn group focus-visible:outline-none">
+                                    <!-- Icône + titre dans le même cercle : le cercle est exactement au centre de la table -->
+                                    <span class="codex-dial relative flex size-32 sm:size-36 flex-col items-center justify-center gap-1 rounded-full transition-transform duration-300 group-hover:scale-105">
+                                        <span class="clock-hand absolute inset-2" aria-hidden="true">
+                                            <span class="absolute left-1/2 top-1 h-[45%] w-px -translate-x-1/2"></span>
+                                        </span>
+                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="codex-icon relative size-8 sm:size-9" aria-hidden="true"><path d="M12 7v14"></path><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"></path></svg>
+                                        <span class="relative font-display text-lg sm:text-xl leading-none text-gilt">Codex</span>
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Sièges des joueurs (générés par renderRoundTable) -->
+                        <div id="round-table-seats" class="absolute inset-0 pointer-events-none"></div>
+                    </div>
+                </div>
+
+                <!-- Encadré fixe du rôle en bas de la zone centrale -->
+                <div class="role-bar w-full shrink-0 rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="role-bar-icon flex size-10 shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M15 12h-5"></path><path d="M15 8h-5"></path><path d="M19 17V5a2 2 0 0 0-2-2H4"></path><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"></path></svg>
+                        </span>
+                        <div class="min-w-0">
+                            <div class="text-[10px] uppercase tracking-[0.25em] opacity-60">Votre rôle secret</div>
+                            <div id="player-role-name" class="font-display text-lg leading-tight text-gilt truncate">En attente d'attribution...</div>
+                        </div>
+                    </div>
+                    <div id="player-role-desc" class="font-serif text-sm italic opacity-80 max-w-sm text-right line-clamp-2">
+                        Le destin du village se prépare.
+                    </div>
+                </div>
+            </section>
+
+            <!-- Modale du Codex (Règles & Rôles) -->
+            <div id="modal-codex" class="modal-backdrop hidden" data-action="close-codex" data-backdrop>
+                <div class="modal-card w-[560px] max-h-[85vh] flex flex-col" data-tone="gold" role="dialog" aria-modal="true" aria-labelledby="codex-title">
+                    <!-- En-tête -->
+                    <div class="flex items-center justify-between gap-3 mb-4 shrink-0">
+                        <div class="flex items-center gap-3">
+                            <span class="modal-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-6"><path d="M12 7v14"></path><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"></path></svg></span>
+                            <div>
+                                <p class="modal-kicker">Les secrets du village</p>
+                                <h3 id="codex-title" class="modal-title">Codex des Ombres</h3>
+                            </div>
+                        </div>
+                        <button type="button" data-action="close-codex" class="modal-close" aria-label="Fermer le Codex"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button>
+                    </div>
+
+                    <!-- Onglets internes du Codex -->
+                    <div class="flex border-b mb-4 shrink-0">
+                        <button type="button" id="codex-tab-btn-roles" data-action="codex-tab" data-tab="roles" class="codex-tab is-active">Les rôles</button>
+                        <button type="button" id="codex-tab-btn-rules" data-action="codex-tab" data-tab="rules" class="codex-tab">Règles du jeu</button>
+                        <button type="button" id="codex-tab-btn-data" data-action="codex-tab" data-tab="data" class="codex-tab">IA &amp; données</button>
+                    </div>
+
+                    <!-- Contenu défilant -->
+                    <div class="overflow-y-auto pr-2 flex-1 min-h-0">
+                        <!-- Section Rôles -->
+                        <div id="codex-tab-roles" class="flex flex-col gap-2">
+                            <p class="font-serif italic text-sm opacity-70 mb-1">Compendium des rôles présents dans cette édition :</p>
+                            <article class="codex-card rounded-lg p-3">
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <span class="font-display text-lg text-gold">Faucheur</span>
+                                    <span class="role-tag tag-demon">Démon</span>
+                                </div>
+                                <p class="text-sm leading-relaxed opacity-85">Chaque nuit (sauf la première), il choisit un joueur à tuer. S'il est exécuté, les Villageois remportent la partie.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <span class="font-display text-lg text-gold">Apothicaire</span>
+                                    <span class="role-tag tag-accomplice">Démon - Complice</span>
+                                </div>
+                                <p class="text-sm leading-relaxed opacity-85">Chaque nuit, il empoisonne un joueur. Le pouvoir de celui-ci échoue sans qu'il le sache.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <span class="font-display text-lg text-gold">Médium</span>
+                                    <span class="role-tag tag-good">Villageois</span>
+                                </div>
+                                <p class="text-sm leading-relaxed opacity-85">Chaque nuit, il choisit 2 joueurs et découvre si au moins l'un d'eux est un Démon. Il existe un leurre : un Villageois qu'elle voit comme un Démon.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <span class="font-display text-lg text-gold">Veilleur</span>
+                                    <span class="role-tag tag-good">Villageois</span>
+                                </div>
+                                <p class="text-sm leading-relaxed opacity-85">Chaque nuit (sauf la première), il protège un joueur (sauf lui-même) du Faucheur.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <span class="font-display text-lg text-gold">Inquisiteur</span>
+                                    <span class="role-tag tag-good">Villageois</span>
+                                </div>
+                                <p class="text-sm leading-relaxed opacity-85">La première nuit, il reçoit le nom de 2 joueurs et sait que l'un d'eux est l'Apothicaire.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <span class="font-display text-lg text-gold">Valet</span>
+                                    <span class="role-tag tag-outcast">Villageois - Paria</span>
+                                </div>
+                                <p class="text-sm leading-relaxed opacity-85">Chaque nuit, il choisit son maître. Il ne pourra voter pour un joueur que si son maître décide également de voter.</p>
+                            </article>
+                        </div>
+
+                        <!-- Section Règles -->
+                        <div id="codex-tab-rules" class="flex flex-col gap-2 hidden">
+                            <article class="codex-card rounded-lg p-3">
+                                <h4 class="font-display text-lg text-gold mb-1">Phase de Jour - Discussions</h4>
+                                <p class="text-sm leading-relaxed opacity-85">Discutez en public ou en privé avec vos voisins. L'objectif est d'échanger des informations ou de bluffer pour démasquer les Démons.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <h4 class="font-display text-lg text-gold mb-1">Phase de Jour - Vote</h4>
+                                <p class="text-sm leading-relaxed opacity-85">Les joueurs peuvent désigner un suspect à exécuter. Celui ayant recueilli la majorité des voix meurt. En cas d'égalité, personne ne meurt.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <h4 class="font-display text-lg text-gold mb-1">Phase de Nuit</h4>
+                                <p class="text-sm leading-relaxed opacity-85">Le village s'endort. Les rôles à pouvoir (Médium, Veilleur, Démon...) sont appelés dans l'ombre pour effectuer leurs actions secrètes.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <h4 class="font-display text-lg text-gold mb-1">Morts</h4>
+                                <p class="text-sm leading-relaxed opacity-85">Les morts continuent de jouer. Leur rôle n'est pas révélé, ils continuent de participer aux discussions et peuvent encore voter une fois dans la partie. Ils ne peuvent plus utiliser leur pouvoir nocturne.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <h4 class="font-display text-lg text-gold mb-1">Victoire</h4>
+                                <p class="text-sm leading-relaxed opacity-85">Les Villageois gagnent si le Faucheur meurt. Les Démons gagnent s'il ne reste plus aucun Villageois en vie, ou s'il n'en reste qu'un seul après le vote : le Faucheur l'achèverait la nuit suivante.</p>
+                            </article>
+                        </div>
+                        <!-- Section IA & données (AI Act, RGPD) -->
+                        <div id="codex-tab-data" class="flex flex-col gap-2 hidden">
+                            <article class="codex-card rounded-lg p-3">
+                                <h4 class="font-display text-lg text-gold mb-1">Vous jouez contre des IA</h4>
+                                <p class="text-sm leading-relaxed opacity-85">Les cinq autres personnages sont des intelligences artificielles : des modèles de langage génèrent leurs messages, leurs votes et leurs actions. Aucun humain ne se cache derrière eux. Comme le veut le jeu, ils peuvent bluffer et mentir ; ils peuvent aussi se tromper ou se montrer incohérents.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <h4 class="font-display text-lg text-gold mb-1">Ce qui est envoyé aux IA</h4>
+                                <p class="text-sm leading-relaxed opacity-85">Pour faire parler les personnages, le déroulé de la partie (messages publics et privés, votes, actions), vos propres messages et votre pseudo, qui est votre nom dans la partie, sont envoyés à des fournisseurs de modèles d'IA : Groq, Google (Gemini) et OpenRouter. Ces services peuvent être situés hors de l'Union européenne. N'écrivez pas d'informations personnelles dans le chat. Votre mot de passe, vos statistiques et vos succès ne leur sont jamais envoyés.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <h4 class="font-display text-lg text-gold mb-1">Données collectées</h4>
+                                <p class="text-sm leading-relaxed opacity-85"><strong>En invité :</strong> uniquement le pseudo choisi à l'accueil, qui sert de nom pendant la partie.</p>
+                                <p class="text-sm leading-relaxed opacity-85 mt-1"><strong>Avec un compte :</strong> votre pseudo, votre adresse e-mail, votre mot de passe (jamais stocké en clair : seule une empreinte chiffrée est gardée), et pour chaque partie jouée sa date, votre rôle, votre camp, son résultat et son nombre de tours, ainsi que les succès débloqués. Ces données servent uniquement à votre tableau de bord. Vous pouvez en télécharger une copie complète à tout moment depuis votre tableau de bord (section Profil, « Télécharger mes données »).</p>
+                                <p class="text-sm leading-relaxed opacity-85 mt-1">Votre adresse e-mail sert uniquement à vous connecter, à recevoir un lien si vous oubliez votre mot de passe, à être prévenu si l'adresse ou le mot de passe de votre compte change (pour réagir si ce n'est pas vous), et un mois avant la suppression de votre compte inactif. Elle doit être confirmée par le lien envoyé à l'inscription : tant qu'elle ne l'est pas, aucun autre e-mail ne lui est envoyé, et un compte non confirmé sous 72 heures est supprimé. Elle n'est jamais transmise aux IA ni à personne d'autre, et aucun e-mail publicitaire n'est envoyé. Un seul cookie, posé quand vous vous connectez, pour vous garder connecté pendant 7 jours : il est nécessaire au fonctionnement du compte et ne sert à aucun suivi ni à la publicité.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <h4 class="font-display text-lg text-gold mb-1">Conservation</h4>
+                                <p class="text-sm leading-relaxed opacity-85">Pendant la partie, son déroulé (messages, votes, actions) est gardé en mémoire par le serveur, pour pouvoir la reprendre après un rechargement de la page. En invité, il n'est jamais enregistré.</p>
+                                <p class="text-sm leading-relaxed opacity-85 mt-1">Avec un compte, sont enregistrés dans la base de données du serveur : votre compte, le résumé de vos parties et vos succès ; le <strong>déroulé complet de chaque partie</strong>, gardé <strong>6 mois</strong> pour le service client (l'administrateur peut le consulter en cas de problème) ; et un <strong>registre des modifications de votre compte</strong> (type et date seulement : adresse ou mot de passe changés…), gardé <strong>un an</strong>. La partie d'un invité n'est pas enregistrée, sauf s'il crée un compte pendant la partie ou à sa fin.</p>
+                                <p class="text-sm leading-relaxed opacity-85 mt-1">Ces données sont gardées tant que le compte existe. Vous pouvez le supprimer à tout moment depuis votre tableau de bord (section Profil) : votre compte, vos succès, le déroulé de vos parties et le registre de votre compte sont effacés définitivement ; seul le résumé de vos parties est gardé de façon anonyme, détaché de votre compte, pour les statistiques du jeu.</p>
+                                <p class="text-sm leading-relaxed opacity-85 mt-1">Un compte sans connexion pendant un an est supprimé automatiquement, de la même façon, après un e-mail d'avertissement envoyé un mois avant.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <h4 class="font-display text-lg text-gold mb-1">Signaler un message d'une IA</h4>
+                                <p class="text-sm leading-relaxed opacity-85">Avec un compte, vous pouvez signaler un message d'un personnage (drapeau au survol du message) : information qu'il ne devrait pas connaître, incohérence, sortie de son personnage, contenu inapproprié… Votre signalement aide l'équipe à améliorer les personnages ; il n'est jamais transmis aux IA. Il garde le message (votre pseudo y est remplacé par « [joueur] »), le personnage, le modèle d'IA qui l'a écrit, le problème choisi et votre commentaire éventuel.</p>
+                                <p class="text-sm leading-relaxed opacity-85 mt-1">Un signalement traité est supprimé 6 mois après son traitement. Si vous supprimez votre compte, vos signalements sont gardés sans lien avec vous et sans votre commentaire : ils ne concernent plus que l'IA. Les invités ne peuvent pas signaler de message : rien n'est collecté sur eux.</p>
+                            </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <h4 class="font-display text-lg text-gold mb-1">Évaluer les personnages</h4>
+                                <p class="text-sm leading-relaxed opacity-85">Avec un compte, à la fin d'une partie gagnée ou perdue, vous pouvez noter chaque personnage de 1 à 5 et ajouter un commentaire. Comme les signalements, vos notes servent uniquement à améliorer les personnages et ne sont jamais transmises aux IA. Le commentaire (votre pseudo y est remplacé par « [joueur] ») est effacé au bout de 6 mois, ou à la suppression de votre compte ; la note est gardée, sans lien avec vous, pour les moyennes.</p>
+                            </article>
+                        </div>
+                    </div>
+
+                    <!-- Bouton Fermer -->
+                    <button type="button" data-action="close-codex" class="btn-seal mt-4 w-full shrink-0">Fermer le Codex</button>
+                </div>
+            </div>
+
+
+            <!-- SIDEBAR DROITE : Actions dynamiques & Liste des joueurs (3 colonnes) -->
+            <section class="md:col-span-3 panel flex flex-col overflow-hidden shadow-xl h-full min-h-0">
+                
+                <!-- Haut : Encadré dynamique des actions de phase.
+                     Masqué tant qu'aucune action n'est demandée par le serveur ;
+                     hauteur plafonnée, la liste des joueurs défile au-delà. -->
+                <div id="action-zone" class="hidden shrink-0 p-3">
+                    <article id="dynamic-action-panel" class="action-box flex flex-col max-h-[45vh] rounded-lg p-3"></article>
+                </div>
+
+                <!-- Bas : Liste des joueurs, statuts & notes de soupçon -->
+                <!-- Prend toute la hauteur restante sous l'encadré d'action ; la liste défile. -->
+                <div class="flex-1 min-h-0 px-3 pb-3 pt-2 flex flex-col">
+                    <div class="flex items-baseline justify-between gap-2 mb-2 shrink-0">
+                        <h3 class="font-display text-lg text-gilt">Les convives</h3>
+                        <span id="players-count" class="text-xs opacity-60 whitespace-nowrap"></span>
+                    </div>
+                    <div id="players-notes-list" class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 pr-1">
+                        <div class="italic text-sm opacity-60">Chargement des joueurs...</div>
+                    </div>
+                </div>
+
+            </section>
+
+        </main>
+    </div>
+
+    <!-- ================= 3. POPINS & MODALES DYNAMIQUES =================
+         Base commune : .modal-backdrop (voile) + .modal-card (carte), data-tone pilote la couleur
+         d'accent : gold (neutre), day (réveil), night (nuit), blood (mort / vote). -->
+
+    <!-- Modale d'attribution du rôle de l'humain (début de partie) -->
+    <div id="modal-role-reveal" class="modal-backdrop hidden">
+        <div class="modal-card w-[440px] text-center" data-tone="gold" role="dialog" aria-modal="true" aria-labelledby="modal-role-title">
+            <span class="modal-icon mx-auto mb-3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-6"><path d="M15 12h-5"></path><path d="M15 8h-5"></path><path d="M19 17V5a2 2 0 0 0-2-2H4"></path><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"></path></svg></span>
+            <p class="modal-kicker ornament">Le Codex s'ouvre</p>
+            <h2 id="modal-role-title" class="modal-title text-3xl my-2">Votre rôle secret</h2>
+            <p id="modal-role-description" class="font-serif text-base italic leading-relaxed opacity-90">
+                Description de votre rôle et de votre capacité spéciale dans l'ombre du village.
+            </p>
+            <button type="button" data-action="close-role-reveal" class="btn-seal mt-6 w-full">Compris, commençons à jouer !</button>
+        </div>
+    </div>
+
+    <!-- Modale d'interaction Agent - Humain (proposition de conversation) -->
+    <div id="modal-agent-whisper" class="modal-backdrop hidden">
+        <div class="modal-card w-[400px]" data-tone="day" role="dialog" aria-modal="true" aria-labelledby="agent-whisper-title">
+            <div class="flex items-center gap-3 mb-3">
+                <span class="modal-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"></path></svg></span>
+                <div>
+                    <p class="modal-kicker">Un murmure dans l'ombre</p>
+                    <h3 id="agent-whisper-title" class="modal-title">Demande d'entretien</h3>
+                </div>
+            </div>
+            <p id="agent-whisper-text" class="font-serif text-base italic leading-relaxed opacity-90">Un agent souhaite s'entretenir discrètement avec vous.</p>
+            <div id="agent-whisper-actions" class="flex gap-2 mt-5">
+                <button type="button" data-action="accept-whisper" class="btn-seal flex-1">Accepter</button>
+                <button type="button" data-action="refuse-whisper" class="btn-ghost flex-1">Refuser</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale du joueur exécuté (les résultats détaillés sont dans l'encadré d'action) -->
+    <div id="modal-vote-result" class="modal-backdrop hidden">
+        <div class="modal-card w-[420px] text-center" data-tone="blood" role="dialog" aria-modal="true" aria-labelledby="vote-result-header">
+            <span class="modal-icon mx-auto mb-3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-6"><path d="M12 3v18"></path><path d="m19 8 3 8a5 5 0 0 1-6 0zV7"></path><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1"></path><path d="m5 8 3 8a5 5 0 0 1-6 0zV7"></path><path d="M7 21h10"></path></svg></span>
+            <p class="modal-kicker ornament">Le verdict du village</p>
+            <h3 id="vote-result-header" class="modal-title my-2">Jour X - Exécution</h3>
+
+            <!-- MESSAGE SI LE JOUEUR MEURT -->
+            <div id="vote-death-notice" class="modal-notice notice-blood">
+                <strong class="block mb-1 font-display text-lg">Le village a décidé de vous exécuter...</strong>
+                La partie n'est pas finie, vous pouvez encore faire gagner votre camp. Vous pouvez continuer à discuter avec les autres joueurs et il vous reste un vote pour le reste de la partie.
+            </div>
+
+            <button type="button" data-action="close-vote-result" class="btn-seal mt-5 w-full">Continuer la partie</button>
+        </div>
+    </div>
+
+    <!-- Modale Résultat de la Nuit (réveil du village) -->
+    <div id="modal-night-result" class="modal-backdrop hidden">
+        <div class="modal-card w-[420px] text-center" data-tone="day" role="dialog" aria-modal="true" aria-labelledby="night-result-title">
+            <span class="modal-icon mx-auto mb-3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-6"><path d="M12 2v8"></path><path d="m4.93 10.93 1.41 1.41"></path><path d="M2 18h2"></path><path d="M20 18h2"></path><path d="m19.07 10.93-1.41 1.41"></path><path d="M22 22H2"></path><path d="m8 6 4-4 4 4"></path><path d="M16 18a4 4 0 0 0-8 0"></path></svg></span>
+            <p class="modal-kicker ornament">L'aube se lève</p>
+            <h3 id="night-result-title" class="modal-title my-2">Réveil du village</h3>
+
+            <!-- Message de la nuit -->
+            <div id="night-result-message" class="font-serif text-base italic leading-relaxed opacity-90">
+                <!-- Injecté dynamiquement par JS -->
+            </div>
+
+            <!-- MESSAGE SI LE JOUEUR MEURT -->
+            <div id="night-death-notice" class="modal-notice notice-blood hidden">
+                <strong class="block mb-1 font-display text-lg">Vous avez été tué·e par le Faucheur.</strong>
+                La partie n'est pas finie, vous pouvez encore faire gagner les Villageois. Vous pouvez continuer à discuter avec les autres joueurs et il vous reste un vote pour le reste de la partie.
+            </div>
+
+            <button type="button" data-action="close-night-result" class="btn-seal mt-5 w-full">Commencer la journée</button>
+        </div>
+    </div>
+
+    <!-- Modale d'Information Nocturne (information reçue hors action, ex. alliés la première nuit) -->
+    <div id="modal-night-info" class="modal-backdrop hidden">
+        <div class="modal-card w-[420px] text-center" data-tone="night" role="dialog" aria-modal="true" aria-labelledby="night-info-title">
+            <span class="modal-icon mx-auto mb-3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-6"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"></path></svg></span>
+            <p class="modal-kicker ornament">Dans le secret de la nuit</p>
+            <h3 id="night-info-title" class="modal-title my-2">Révélation de la nuit</h3>
+
+            <!-- Contenu de l'information reçue -->
+            <div id="night-info-content" class="modal-notice notice-night">
+                <!-- Injecté dynamiquement par JS selon le rôle -->
+            </div>
+
+            <button type="button" data-action="close-night-info" class="btn-seal mt-5 w-full">Compris, laissez-moi dormir</button>
+        </div>
+    </div>
+
+    <!-- Modale de connexion perdue -->
+    <div id="modal-disconnected" class="modal-backdrop hidden">
+        <div class="modal-card w-[420px] text-center" data-tone="blood" role="alertdialog" aria-modal="true" aria-labelledby="disconnected-title">
+            <span class="modal-icon mx-auto mb-3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-6"><path d="M12 20h.01"></path><path d="M8.5 16.429a5 5 0 0 1 7 0"></path><path d="M5 12.859a10 10 0 0 1 5.17-2.69"></path><path d="M19 12.859a10 10 0 0 0-2.007-1.523"></path><path d="M2 8.82a15 15 0 0 1 4.177-2.643"></path><path d="M22 8.82a15 15 0 0 0-11.288-3.764"></path><path d="m2 2 20 20"></path></svg></span>
+            <p class="modal-kicker ornament">Le lien est rompu</p>
+            <h3 id="disconnected-title" class="modal-title my-2">Connexion perdue</h3>
+            <p class="font-serif text-base italic leading-relaxed opacity-90">
+                La connexion avec le serveur a été interrompue. Les messages et actions ne sont plus transmis.
+            </p>
+            <div class="flex gap-2 mt-5">
+                <button type="button" data-action="reload" class="btn-seal flex-1">Recharger la page</button>
+                <button type="button" data-action="close-disconnected" class="btn-ghost flex-1">Rester ici</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale de confirmation d'abandon -->
+    <div id="modal-abandon" class="modal-backdrop hidden" data-action="cancel-abandon" data-backdrop>
+        <div class="modal-card w-[420px] text-center" data-tone="blood" role="alertdialog" aria-modal="true" aria-labelledby="abandon-title">
+            <span class="modal-icon mx-auto mb-3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-6" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg></span>
+            <p class="modal-kicker ornament">Quitter la table</p>
+            <h3 id="abandon-title" class="modal-title my-2">Abandonner la partie ?</h3>
+            <p class="font-serif text-base italic leading-relaxed opacity-90">
+                La partie en cours sera perdue. Vous reviendrez à l'accueil pour en lancer une nouvelle.
+            </p>
+            <div class="flex gap-2 mt-5">
+                <button type="button" data-action="cancel-abandon" class="btn-ghost flex-1">Continuer à jouer</button>
+                <button type="button" data-action="confirm-abandon" class="btn-seal btn-blood flex-1">Abandonner</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale de fin de partie (victoire / défaite) -->
+    <div id="modal-gameover" class="modal-backdrop hidden">
+        <div id="gameover-card" class="modal-card w-[460px] text-center" data-tone="gold" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+            <span class="modal-icon mx-auto mb-3"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-6"><path d="M10 14.66v1.626a2 2 0 0 1-.976 1.696A5 5 0 0 0 7 21.978"></path><path d="M14 14.66v1.626a2 2 0 0 0 .976 1.696A5 5 0 0 1 17 21.978"></path><path d="M18 9h1.5a1 1 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z"></path><path d="M6 9H4.5a1 1 0 0 1 0-5H6"></path></svg></span>
+            <p class="modal-kicker ornament">Fin de la partie</p>
+            <h2 id="gameover-title" class="modal-title text-3xl my-2">Fin de la Partie</h2>
+            <p id="gameover-outcome" class="gameover-outcome font-display text-xl hidden"></p>
+            <p id="gameover-desc" class="font-serif text-base italic leading-relaxed opacity-90 mt-2">Le village a rendu son verdict.</p>
+
+            <!-- Succès débloqués par la partie (joueur connecté, ou invité qui vient de s'inscrire) -->
+            <div id="gameover-achievements" class="hidden mt-4 text-left">
+                <p class="modal-kicker mb-2 text-center">Succès débloqués</p>
+                <ul id="gameover-achievements-list" class="achievement-unlocks"></ul>
+            </div>
+
+            <!-- Invité : s'inscrire pour garder la partie et ses succès -->
+            <div id="gameover-register" class="modal-notice notice-night hidden">
+                <p id="gameover-register-text" class="mb-3">Créez un compte pour enregistrer cette partie et débloquer vos succès.</p>
+                <button type="button" data-action="open-account" data-mode="register" class="btn-seal w-full">Créer un compte</button>
+                <button type="button" data-action="open-account" data-mode="login" class="btn-ghost w-full mt-2">J'ai déjà un compte</button>
+            </div>
+
+            <!-- Joueur connecté, partie terminée : évaluer les agents IA (une fois par partie) -->
+            <div id="gameover-rate" class="modal-notice notice-night hidden">
+                <p class="mb-3">Ces personnages vous ont-ils semblé crédibles ? Aidez-nous à les améliorer.</p>
+                <button type="button" data-action="open-rating" class="btn-seal w-full">Évaluer les agents IA</button>
+                <p class="text-xs italic opacity-70 mt-2">Ça ne prendra que 2 minutes.</p>
+            </div>
+
+            <div class="flex gap-2 mt-6">
+                <button type="button" data-action="new-game" class="btn-seal flex-1">Nouvelle partie</button>
+                <a href="/dashboard.html" id="gameover-dashboard" class="btn-ghost flex-1 hidden">Tableau de bord</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Évaluation des agents IA en fin de partie (joueur connecté) : une note et un commentaire par agent -->
+    <div id="modal-rating" class="modal-backdrop hidden">
+        <div class="modal-card w-[520px] max-h-[90vh] flex flex-col" data-tone="gold" role="dialog" aria-modal="true" aria-labelledby="rating-title">
+            <form id="rating-form" class="flex flex-col min-h-0">
+                <p class="modal-kicker ornament text-center">Évaluer les agents IA</p>
+                <h3 id="rating-title" class="modal-title my-2 text-center">Ces personnages étaient-ils crédibles ?</h3>
+                <p class="font-serif text-sm italic opacity-80 text-center">De 1 (pas du tout) à 5 (tout à fait). Notez ceux que vous voulez ; le commentaire est facultatif. Vos notes ne sont jamais transmises aux IA.</p>
+                <div id="rating-agents" class="flex flex-col gap-3 mt-4 overflow-y-auto min-h-0 pr-1"></div>
+                <p id="rating-error" role="alert" class="welcome-error hidden text-sm text-center mt-3"></p>
+                <div class="flex gap-2 pt-4 shrink-0">
+                    <button type="button" data-action="close-rating" class="btn-ghost flex-1">Retour</button>
+                    <button type="submit" id="rating-submit" class="btn-seal flex-1">Envoyer</button>
+                </div>
+            </form>
+            <div id="rating-thanks" class="hidden text-center">
+                <p class="modal-kicker ornament">Évaluation envoyée</p>
+                <h3 class="modal-title my-2">Merci !</h3>
+                <p class="font-serif text-base italic leading-relaxed opacity-90">Vos notes aident l'équipe à améliorer les personnages. Une nouvelle partie ?</p>
+                <div class="flex gap-2 mt-6">
+                    <button type="button" data-action="new-game" class="btn-seal flex-1">Nouvelle partie</button>
+                    <a href="/dashboard.html" class="btn-ghost flex-1">Tableau de bord</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Compte depuis la partie (invité) : inscription ou connexion ; la partie est rattachée au compte -->
+    <div id="modal-account" class="modal-backdrop hidden" data-action="close-account" data-backdrop>
+        <div class="modal-card w-[420px]" data-tone="gold" role="dialog" aria-modal="true" aria-labelledby="account-title">
+            <p class="modal-kicker ornament text-center">Rejoindre le registre du village</p>
+            <h3 id="account-title" class="modal-title my-2 text-center">Créer un compte</h3>
+            <p id="account-hint" class="font-serif text-base italic leading-relaxed opacity-90 text-center">
+                Cette partie sera enregistrée dans votre compte.
+            </p>
+            <form id="account-form" class="space-y-3 mt-4">
+                <label for="account-pseudo" id="account-pseudo-label" class="text-xs font-semibold uppercase tracking-wider block opacity-70">Pseudo</label>
+                <input type="text" id="account-pseudo" autocomplete="username" maxlength="254" class="welcome-input w-full">
+                <!-- Inscription seulement -->
+                <div id="account-email-row" class="space-y-3">
+                    <div class="label-with-tip">
+                        <label for="account-email" class="text-xs font-semibold uppercase tracking-wider block opacity-70">Adresse e-mail</label>
+                        <span class="info-tip">
+                            <button type="button" class="info-tip-icon" aria-label="Pourquoi votre adresse e-mail ?" aria-describedby="account-email-tip">?</button>
+                            <span id="account-email-tip" role="tooltip" class="info-tip-text">Votre adresse sert uniquement à vous connecter, à recevoir un lien si vous oubliez votre mot de passe, à être prévenu de tout changement de votre adresse ou de votre mot de passe, et un mois avant la suppression d'un compte inactif. Elle n'est jamais transmise à personne, ni utilisée pour de la publicité.</span>
+                        </span>
+                    </div>
+                    <input type="email" id="account-email" autocomplete="email" maxlength="254" class="welcome-input w-full" aria-describedby="account-email-tip">
+                </div>
+                <label for="account-password" class="text-xs font-semibold uppercase tracking-wider block opacity-70">Mot de passe</label>
+                <input type="password" id="account-password" class="welcome-input w-full font-mono">
+                <div id="account-confirm-row" class="space-y-3">
+                    <label for="account-password-confirm" class="text-xs font-semibold uppercase tracking-wider block opacity-70">Confirmer le mot de passe</label>
+                    <input type="password" id="account-password-confirm" autocomplete="new-password" class="welcome-input w-full font-mono">
+                </div>
+                <p id="account-error" role="alert" class="welcome-error hidden text-sm text-center"></p>
+                <div class="flex gap-2 pt-2">
+                    <button type="button" data-action="close-account" class="btn-ghost flex-1">Annuler</button>
+                    <button type="submit" id="account-submit" class="btn-seal flex-1">Créer mon compte</button>
+                </div>
+                <button type="button" id="account-switch" data-action="switch-account-mode" class="w-full text-sm underline opacity-70 hover:opacity-100">
+                    J'ai déjà un compte
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Signalement d'un message d'agent IA (joueur connecté) -->
+    <div id="modal-report" class="modal-backdrop hidden" data-action="close-report" data-backdrop>
+        <div class="modal-card w-[440px]" data-tone="blood" role="dialog" aria-modal="true" aria-labelledby="report-title">
+            <p class="modal-kicker ornament text-center">Signaler un message</p>
+            <h3 id="report-title" class="modal-title my-2 text-center">Quel est le problème ?</h3>
+            <blockquote id="report-quote" class="report-quote"></blockquote>
+            <form id="report-form" class="space-y-3 mt-4">
+                <fieldset class="report-categories">
+                    <legend class="text-xs font-semibold uppercase tracking-wider opacity-70 mb-2">Problème</legend>
+                    <div id="report-categories" class="space-y-1.5"></div>
+                </fieldset>
+                <label for="report-comment" id="report-comment-label" class="text-xs font-semibold uppercase tracking-wider block opacity-70">Commentaire (facultatif)</label>
+                <textarea id="report-comment" rows="3" maxlength="200" class="report-comment w-full"></textarea>
+                <p id="report-count" class="text-xs text-right opacity-60" aria-live="polite">0 / 200</p>
+                <p class="text-xs italic opacity-70">Votre signalement aide l'équipe à améliorer les personnages. Il n'est jamais transmis aux IA.</p>
+                <p id="report-error" role="alert" class="welcome-error hidden text-sm text-center"></p>
+                <div class="flex gap-2 pt-2">
+                    <button type="button" data-action="close-report" class="btn-ghost flex-1">Annuler</button>
+                    <button type="submit" id="report-submit" class="btn-seal btn-blood flex-1">Envoyer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Scripts classiques, dans l'ordre : core (état, utilitaires) → domaines → main (événements) -->
+    <script src="/js/core.js"></script>
+    <script src="/js/connection.js"></script>
+    <script src="/js/chat.js"></script>
+    <script src="/js/game.js"></script>
+    <script src="/js/players.js"></script>
+    <script src="/js/actions.js"></script>
+    <script src="/js/modals.js"></script>
+    <script src="/js/account.js"></script>
+    <script src="/js/main.js"></script>
+</body>
+</html>

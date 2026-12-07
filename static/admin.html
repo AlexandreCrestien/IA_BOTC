@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lantern Hollow - Codex Admin</title>
+
+    <!-- Mêmes polices que l'interface de jeu -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=IM+Fell+English+SC&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS v3 compilé -->
+    <link rel="stylesheet" href="/css/tailwind.compiled.css">
+
+    <!-- Design system du jeu, puis styles propres à l'admin -->
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body class="min-h-screen font-sans">
+
+    <!-- ================= 1. ÉCRAN DE CONNEXION (identique à l'accueil du jeu) ================= -->
+    <div id="login-section" class="fixed inset-0 z-50 flex items-center justify-center bg-cover bg-center bg-no-repeat bg-game-background">
+        <div class="panel p-8 rounded-2xl max-w-lg w-full mx-4 shadow-2xl flex flex-col items-center space-y-6 text-base">
+
+            <div class="text-center space-y-3 w-full">
+                <div class="ornament text-xs tracking-[0.3em] uppercase font-serif">
+                    LANTERNSWOOD · 1888
+                </div>
+
+                <h1 class="font-display text-3xl font-bold tracking-wide text-gilt uppercase">
+                    Lantern Hollow
+                </h1>
+
+                <p class="text-sm text-gray-300 leading-relaxed font-semibold font-serif italic">
+                    Panneau de contrôle du Maître du Jeu
+                </p>
+
+                <p class="text-sm text-gray-400 leading-relaxed">
+                    Connectez-vous avec le compte administrateur pour consulter les historiques, la mémoire des agents IA et les comptes joueurs.
+                </p>
+            </div>
+
+            <!-- Formulaire : la touche Entrée valide -->
+            <form id="login-form" class="w-full space-y-3">
+                <label for="admin-pseudo-input" class="text-xs font-semibold text-gray-400 uppercase tracking-wider block">Pseudo ou adresse e-mail</label>
+                <input type="text" id="admin-pseudo-input" autocomplete="username" autofocus maxlength="254"
+                    class="w-full bg-black/40 border border-[var(--gold)] rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[var(--gold)] text-center text-gray-200">
+
+                <label for="admin-password-input" class="text-xs font-semibold text-gray-400 uppercase tracking-wider block">Mot de passe</label>
+                <input type="password" id="admin-password-input" placeholder="••••••••" autocomplete="current-password"
+                    class="w-full bg-black/40 border border-[var(--gold)] rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[var(--gold)] text-center font-mono text-gray-200">
+
+                <button type="submit" id="login-btn" class="w-full bg-seal text-white font-display tracking-wider py-3.5 rounded-xl transition shadow-seal uppercase text-sm font-bold disabled:opacity-60 disabled:cursor-progress">
+                    Accéder au panneau
+                </button>
+
+                <!-- Erreur de connexion (identifiants refusés, compte non admin, serveur injoignable…) -->
+                <p id="login-error" role="alert" class="welcome-error hidden text-sm text-center"></p>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= 2. PANNEAU ADMIN ================= -->
+    <div id="dashboard-section" class="hidden min-h-screen flex flex-col">
+
+        <!-- HEADER ADMIN -->
+        <!-- 3 colonnes : titre | raccourcis vers les sections | actualisation et déconnexion.
+             Écran moyen : les raccourcis passent sur une deuxième ligne (css/admin.css) -->
+        <header class="panel border-b px-6 shrink-0 admin-header">
+            <div class="flex items-center gap-3 min-w-0">
+                <span class="modal-icon admin-header-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"></path><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"></circle></svg>
+                </span>
+                <div class="min-w-0">
+                    <h1 class="font-display text-lg leading-tight text-gilt uppercase tracking-wider truncate">Panneau de contrôle &amp; Debug</h1>
+                    <p class="font-serif text-sm italic opacity-70 truncate hidden 2xl:block">Suivi des historiques LLM et états internes du serveur</p>
+                </div>
+            </div>
+
+            <!-- Raccourcis : défilement doux vers la section, section visible mise en valeur (js/section-nav.js) -->
+            <nav id="admin-nav" class="dash-nav" aria-label="Sections du panneau">
+                <a href="#admin-home" class="dash-nav-link" data-section="admin-home">Accueil</a>
+                <span class="dash-nav-sep" aria-hidden="true">✠</span>
+                <a href="#admin-reports" class="dash-nav-link" data-section="admin-reports">Signalements</a>
+                <span class="dash-nav-sep" aria-hidden="true">✠</span>
+                <a href="#admin-costs" class="dash-nav-link" data-section="admin-costs">Coûts LLM</a>
+                <span class="dash-nav-sep" aria-hidden="true">✠</span>
+                <a href="#admin-game" class="dash-nav-link" data-section="admin-game">Partie</a>
+            </nav>
+
+            <div class="flex items-center gap-2 shrink-0 justify-self-end">
+                <span id="last-refresh" class="hidden 2xl:inline text-xs opacity-50 mr-2"></span>
+                <button type="button" id="refresh-btn" class="btn-seal admin-btn">Rafraîchir</button>
+                <button type="button" id="logout-btn" class="btn-ghost admin-btn">Déconnexion</button>
+            </div>
+        </header>
+
+        <!-- CONTENU PRINCIPAL -->
+        <main id="admin-home" class="flex-1 p-6 max-w-7xl mx-auto w-full space-y-6">
+
+            <!-- Partie passée affichée à la place de la partie en cours (historique d'un joueur) -->
+            <div id="viewing-past-game" class="modal-notice notice-night hidden flex flex-wrap items-center justify-between gap-3">
+                <span id="viewing-past-game-text" class="font-serif italic text-base"></span>
+                <button type="button" id="back-to-current-game" class="btn-ghost admin-btn">Revenir à la partie en cours</button>
+            </div>
+
+            <!-- Message du serveur (aucune partie lancée) ou réponse inattendue -->
+            <div id="no-data-notice" class="modal-notice notice-night hidden font-serif italic text-base text-center"></div>
+
+            <!-- Statistiques / Infos globales -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="admin-card rounded-xl p-4 flex items-center gap-4">
+                    <span class="modal-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span>
+                    <div>
+                        <div class="modal-kicker">Agents enregistrés</div>
+                        <div id="stat-agents-count" class="font-display text-2xl text-gilt">—</div>
+                    </div>
+                </div>
+                <div class="admin-card rounded-xl p-4 flex items-center gap-4">
+                    <span class="modal-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M5 22h14"></path><path d="M5 2h14"></path><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"></path><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg></span>
+                    <div>
+                        <div class="modal-kicker">Tour actuel / Phase</div>
+                        <div id="stat-turn-phase" class="font-display text-2xl text-gilt">—</div>
+                    </div>
+                </div>
+                <div class="admin-card rounded-xl p-4 flex items-center gap-4">
+                    <span class="modal-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"></path></svg></span>
+                    <div>
+                        <div class="modal-kicker">Salons actifs</div>
+                        <div id="stat-channels-count" class="font-display text-2xl text-gilt">—</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- COMPTES JOUEURS : réinitialisation du mot de passe (dépannage) -->
+            <section class="admin-section rounded-2xl p-6 space-y-4">
+                <h2 class="admin-section-title">Comptes</h2>
+                <!-- Mot de passe temporaire, affiché une seule fois après une réinitialisation -->
+                <p id="reset-result" role="status" class="modal-notice notice-night hidden text-sm"></p>
+                <div id="accounts-container" class="overflow-x-auto text-sm">
+                    <span class="italic opacity-60">Aucun compte.</span>
+                </div>
+            </section>
+
+            <!-- HISTORIQUE D'UN JOUEUR : ses parties (détail gardé 6 mois) et le registre de son compte (1 an) -->
+            <section id="player-history" class="admin-section rounded-2xl p-6 space-y-4 hidden">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="player-history-title" class="admin-section-title flex-1">Historique</h2>
+                    <button type="button" id="close-player-history" class="btn-ghost admin-btn">Fermer</button>
+                </div>
+                <p class="text-xs opacity-60">Détail des parties gardé 6 mois, registre des modifications du compte gardé un an ; tout est supprimé avec le compte.</p>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 space-y-2">
+                        <h3 class="modal-kicker">Parties</h3>
+                        <div id="player-games-container" class="overflow-x-auto text-sm"></div>
+                    </div>
+                    <div class="space-y-2">
+                        <h3 class="modal-kicker">Modifications du compte</h3>
+                        <div id="player-events-container" class="flex flex-col gap-2 text-sm"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SIGNALEMENTS : messages des IA signalés par les joueurs connectés -->
+            <section id="admin-reports" class="admin-section rounded-2xl p-6 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="admin-section-title flex-1">Signalements <span id="reports-count" class="opacity-60 text-base"></span></h2>
+                </div>
+                <p class="text-xs opacity-60">Messages des IA signalés par les joueurs connectés. Un signalement traité est supprimé 6 mois après son traitement ; à la suppression d'un compte, ses signalements sont gardés sans lien avec lui et sans son commentaire.</p>
+                <div id="reports-filters" class="admin-filters">
+                    <label>Statut
+                        <select id="filter-status" class="admin-select">
+                            <option value="pending">En attente</option>
+                            <option value="handled">Traités</option>
+                            <option value="">Tous</option>
+                        </select>
+                    </label>
+                    <label>Agent <select id="filter-agent" class="admin-select"></select></label>
+                    <label>Personnalité <select id="filter-personality" class="admin-select"></select></label>
+                    <label>Modèle <select id="filter-model" class="admin-select"></select></label>
+                    <label>Problème <select id="filter-category" class="admin-select"></select></label>
+                </div>
+                <div id="reports-container" class="flex flex-col gap-3 text-sm">
+                    <span class="italic opacity-60">Aucun signalement.</span>
+                </div>
+            </section>
+
+            <!-- ÉVALUATIONS : notes des agents données par les joueurs connectés en fin de partie -->
+            <section class="admin-section rounded-2xl p-6 space-y-4">
+                <h2 class="admin-section-title">Évaluations des agents <span id="ratings-summary" class="opacity-60 text-base"></span></h2>
+                <p class="text-xs opacity-60">« Ce personnage était-il crédible ? », de 1 à 5. Le modèle d'un agent est celui qui a écrit le plus de ses messages dans la partie. Commentaires effacés au bout de 6 mois, et à la suppression du compte (la note est gardée).</p>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="space-y-2">
+                        <h3 class="modal-kicker">Par personnalité</h3>
+                        <div id="ratings-personality" class="overflow-x-auto text-sm"></div>
+                    </div>
+                    <div class="space-y-2">
+                        <h3 class="modal-kicker">Par modèle</h3>
+                        <div id="ratings-model" class="overflow-x-auto text-sm"></div>
+                    </div>
+                </div>
+                <div class="space-y-2">
+                    <h3 class="modal-kicker">Commentaires</h3>
+                    <div id="ratings-comments" class="flex flex-col gap-3 text-sm"></div>
+                </div>
+            </section>
+
+            <!-- COÛTS LLM : tokens, coût estimé, impact CO₂ de la partie en cours -->
+            <section id="admin-costs" class="admin-section rounded-2xl p-6 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="admin-section-title flex-1">Coûts LLM <span id="costs-summary" class="opacity-60 text-base"></span></h2>
+                    <button type="button" id="costs-reset-btn" class="btn-ghost admin-btn">Remettre à zéro</button>
+                </div>
+                <p class="text-xs opacity-60">Tokens consommés, coût estimé et impact CO₂ de la partie en cours : les compteurs repartent de zéro à chaque nouvelle partie (ou avec le bouton). Coût estimé par LiteLLM au tarif public des modèles : avec les clés gratuites (Groq, Gemini AI Studio), rien n'est facturé. Impact CO₂ : ~0,3 gCO₂e / 1 000 tokens, ordre de grandeur.</p>
+
+                <!-- Totaux -->
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <div class="admin-card rounded-xl p-3">
+                        <div class="modal-kicker">Appels</div>
+                        <div id="costs-total-calls" class="font-display text-xl text-gilt">—</div>
+                    </div>
+                    <div class="admin-card rounded-xl p-3">
+                        <div class="modal-kicker">Tokens</div>
+                        <div id="costs-total-tokens" class="font-display text-xl text-gilt">—</div>
+                    </div>
+                    <div class="admin-card rounded-xl p-3">
+                        <div class="modal-kicker">Coût estimé (EUR)</div>
+                        <div id="costs-total-cost" class="font-display text-xl text-gilt">—</div>
+                    </div>
+                    <div class="admin-card rounded-xl p-3">
+                        <div class="modal-kicker">CO₂ estimé</div>
+                        <div id="costs-total-co2" class="font-display text-xl text-gilt">—</div>
+                    </div>
+                    <div class="admin-card rounded-xl p-3">
+                        <div class="modal-kicker">Latence moy.</div>
+                        <div id="costs-avg-latency" class="font-display text-xl text-gilt">—</div>
+                    </div>
+                    <div class="admin-card rounded-xl p-3">
+                        <div class="modal-kicker">Durée totale réseau</div>
+                        <div id="costs-total-duration" class="font-display text-xl text-gilt">—</div>
+                    </div>
+                </div>
+
+                <!-- Par profil et par modèle -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="space-y-2">
+                        <h3 class="modal-kicker">Par profil</h3>
+                        <div id="costs-by-profile" class="overflow-x-auto text-sm"></div>
+                    </div>
+                    <div class="space-y-2">
+                        <h3 class="modal-kicker">Par modèle</h3>
+                        <div id="costs-by-model" class="overflow-x-auto text-sm"></div>
+                    </div>
+                </div>
+
+                <!-- Appels récents -->
+                <div class="space-y-2">
+                    <h3 class="modal-kicker">Appels récents</h3>
+                    <div id="costs-recent" class="admin-scroll max-h-72 overflow-y-auto pr-2 flex flex-col gap-2 text-sm">
+                        <span class="italic opacity-60">Aucun appel enregistré.</span>
+                    </div>
+                </div>
+
+                <!-- Historique : une ligne par partie terminée (en base, sans donnée personnelle) -->
+                <div class="space-y-2">
+                    <h3 class="modal-kicker">Coût moyen par partie <span id="costs-history-count" class="opacity-70"></span></h3>
+                    <div id="costs-averages" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+                    <p class="text-xs opacity-60">Moyennes des parties gagnées ou perdues (un abandon au premier tour fausserait la moyenne). L'historique ne contient aucune donnée personnelle.</p>
+                </div>
+                <div class="space-y-2">
+                    <h3 class="modal-kicker">Dernières parties</h3>
+                    <div id="costs-history" class="overflow-x-auto text-sm"></div>
+                </div>
+            </section>
+
+            <!-- JOUEURS de la partie affichée : rôles, camps, personnalités (tout est visible dans l'admin) -->
+            <section id="admin-game" class="admin-section rounded-2xl p-6 space-y-4">
+                <h2 class="admin-section-title">Partie en cours</h2>
+                <div id="players-container" class="overflow-x-auto text-sm">
+                    <span class="italic opacity-60">Aucune partie en cours.</span>
+                </div>
+            </section>
+
+            <!-- HISTORIQUE PUBLIC DES LLM -->
+            <section class="admin-section rounded-2xl p-6 space-y-4">
+                <h2 class="admin-section-title">Historique public</h2>
+                <div id="public-history-container" class="admin-scroll max-h-72 overflow-y-auto pr-2 flex flex-col gap-2 text-sm">
+                    <span class="italic opacity-60">Aucun historique public pour l'instant.</span>
+                </div>
+            </section>
+
+            <!-- HISTORIQUES PERSONNELS DES AGENTS -->
+            <section class="admin-section rounded-2xl p-6 space-y-4">
+                <h2 class="admin-section-title">Historiques personnels des agents</h2>
+
+                <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                    <!-- Liste des agents (colonne gauche) -->
+                    <nav id="agents-tabs-container" aria-label="Agents" class="lg:col-span-1 flex flex-col gap-1.5 lg:pr-4 admin-agents-nav">
+                        <span class="italic opacity-60 text-sm">Chargement des agents...</span>
+                    </nav>
+
+                    <!-- Mémoire de l'agent sélectionné (colonne droite) -->
+                    <div id="agent-detail-container" class="lg:col-span-3 admin-detail rounded-xl p-4 min-h-[300px]">
+                        <span class="italic opacity-60 text-sm">Sélectionnez un agent dans la liste pour voir sa mémoire LLM.</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ACTIONS DE NUIT DE TOUS LES JOUEURS -->
+            <section class="admin-section rounded-2xl p-6 space-y-4">
+                <h2 class="admin-section-title">Actions de nuit</h2>
+                <div id="night-actions-container" class="admin-scroll max-h-72 overflow-y-auto pr-2 flex flex-col gap-2 text-sm">
+                    <span class="italic opacity-60">Aucune action de nuit pour l'instant.</span>
+                </div>
+            </section>
+
+            <!-- IA QUI N'ONT PAS RÉPONDU (le joueur ne voit pas celles de la nuit) -->
+            <section class="admin-section rounded-2xl p-6 space-y-4">
+                <h2 class="admin-section-title">IA indisponibles</h2>
+                <div id="agent-failures-container" class="admin-scroll max-h-72 overflow-y-auto pr-2 flex flex-col gap-2 text-sm">
+                    <span class="italic opacity-60">Aucune IA indisponible pour l'instant.</span>
+                </div>
+            </section>
+
+            <!-- ONGLETS NUITS ET VOTES DU JOUEUR HUMAIN -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <section class="admin-section rounded-2xl p-6 space-y-4">
+                    <h2 class="admin-section-title">Nuits du joueur</h2>
+                    <div id="night-history-container" class="admin-scroll max-h-80 overflow-y-auto pr-2 flex flex-col gap-2 text-sm">
+                        <span class="italic opacity-60">Aucun événement nocturne pour l'instant.</span>
+                    </div>
+                </section>
+                <section class="admin-section rounded-2xl p-6 space-y-4">
+                    <h2 class="admin-section-title">Votes</h2>
+                    <div id="vote-history-container" class="admin-scroll max-h-80 overflow-y-auto pr-2 flex flex-col gap-3 text-sm">
+                        <span class="italic opacity-60">Aucun vote pour l'instant.</span>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- Confirmation de suppression d'un compte (évite un clic malheureux) -->
+    <div id="modal-delete-account" class="modal-backdrop hidden">
+        <div class="modal-card w-[440px] text-center" data-tone="blood" role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title">
+            <p class="modal-kicker ornament">Effacer du registre</p>
+            <h3 id="delete-account-title" class="modal-title my-2">Supprimer le compte ?</h3>
+            <p id="delete-account-text" class="font-serif text-base italic leading-relaxed opacity-90"></p>
+            <div class="modal-notice notice-blood text-left">
+                Le compte (pseudo, adresse e-mail, mot de passe), ses succès, le déroulé de ses parties et le registre de son compte seront <strong>définitivement</strong> supprimés.
+                Ses parties restent dans les statistiques, de façon anonyme (détachées du compte, datées au jour près).
+                Si le joueur a une partie en cours, elle sera arrêtée.
+            </div>
+            <p id="delete-account-error" role="alert" class="welcome-error hidden text-sm mt-3"></p>
+            <div class="flex gap-2 mt-5">
+                <button type="button" id="delete-account-cancel" class="btn-ghost flex-1">Annuler</button>
+                <button type="button" id="delete-account-confirm" class="btn-seal btn-blood flex-1">Supprimer définitivement</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script JS -->
+    <script src="/js/section-nav.js"></script>
+    <script src="/js/admin.js"></script>
+</body>
+</html>
