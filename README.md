@@ -151,6 +151,7 @@ Arborescence détaillée, fichier par fichier : [docs/architecture.md](docs/arch
 - **Une partie par joueur** : le serveur ne fait tourner qu'une partie à la fois, ce qui suffit en local.
 - **Mise en production** : HTTPS, cookie de connexion `Secure`, vrais secrets (`JWT_SECRET`, compte admin) hors du dépôt, vrai serveur d'e-mails.
 - **Plus de contenu** : davantage de rôles et de personnalités, parties à plus de joueurs, davantage de succès (les 14 actuels sont un premier socle).
+- **Abonnement payant** : discussions sans limite de messages pour les abonnés, sur la place publique comme en salon privé (aujourd'hui 1 message par tour sur la place publique, 3 par salon privé). Chaque message déclenche des appels aux IA : l'abonnement couvre ce coût supplémentaire.
 - **Docker pour le serveur** : une image du serveur dans `docker-compose.yml`, pour tout lancer en une commande.
 - **Journaux du serveur** : s'ils sont un jour écrits dans des fichiers, limiter leur conservation (ils contiennent des pseudos).
 
