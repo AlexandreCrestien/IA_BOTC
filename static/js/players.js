@@ -113,18 +113,22 @@ function renderPlayersList() {
     list.innerHTML = others.map(p => {
         const isAlive = p.alive !== false;
         const initial = escapeHtml((p.name || '?').trim().charAt(0).toUpperCase());
+        const portrait = getPortraitUrl(p.id);
         const ally = getAlly(p.id);
         return `
-            <article class="player-card ${isAlive ? '' : 'is-dead'} ${ally ? 'is-ally' : ''} rounded-lg px-3 py-3 flex items-center gap-3 shrink-0">
-                <!-- Avatar : initiale en attendant les images -->
-                <div class="player-avatar size-10 shrink-0 rounded-full flex items-center justify-center font-display text-base">${initial}</div>
+            <article class="player-card ${isAlive ? '' : 'is-dead'} ${ally ? 'is-ally' : ''} rounded-xl px-3 py-3 flex items-center gap-3 shrink-0">
+                <!-- Avatar : portrait victorien (fallback initiale) -->
+                <div class="player-avatar size-9 shrink-0 rounded-full flex items-center justify-center font-display text-sm">
+                    <span>${initial}</span>
+                    ${portrait ? `<img src="${portrait}" alt="" class="avatar-img" loading="lazy" onerror="this.remove()">` : ''}
+                </div>
                 <div class="min-w-0 flex-1 flex flex-col gap-2">
                     <!-- Ligne 1 : nom + statut -->
                     <div class="flex items-center gap-2 min-w-0">
-                        <span class="player-name font-sans text-sm font-semibold leading-tight truncate ${isAlive ? '' : 'line-through'}">${escapeHtml(p.name)}</span>
+                        <span class="player-name font-sans text-sm font-semibold leading-tight truncate">${escapeHtml(p.name)}</span>
                         ${isAlive
-                            ? `<span class="status-alive ml-auto shrink-0 flex items-center gap-1 text-xs">Vivant</span>`
-                            : `<span class="status-dead ml-auto shrink-0 flex items-center gap-1 text-xs" title="Dernier vote : ${p.has_vote ? 'disponible' : 'utilisé'}">Mort <span class="opacity-70">· vote ${p.has_vote ? 'dispo' : 'utilisé'}</span></span>`}
+                            ? `<span class="status-alive ml-auto shrink-0 inline-flex items-center gap-1.5"><span class="status-alive-dot" aria-hidden="true"></span>Vivant</span>`
+                            : `<span class="status-dead ml-auto shrink-0 inline-flex items-center gap-1" title="Dernier vote : ${p.has_vote ? 'disponible' : 'utilisé'}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3 shrink-0" aria-hidden="true"><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M8 20v2h8v-2"/><path d="m12.5 17-.5-1-.5 1h1z"/><path d="M16 20a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20"/></svg>Mort · vote ${p.has_vote ? 'dispo' : 'utilisé'}</span>`}
                     </div>
                     <!-- Ligne 2 : soupçon (ou allié connu) -->
                     ${ally ? renderAllyTag(ally) : renderSuspicionSelect(p)}
