@@ -8,7 +8,7 @@
     <!-- Polices Google Fonts recommandées par Lovable -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=IM+Fell+English+SC&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=IM+Fell+English+SC&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     <!-- Tailwind CSS v3 compilé -->
     <link rel="stylesheet" href="/css/tailwind.compiled.css">
@@ -155,42 +155,46 @@
              rétrécit (et se tronque) au lieu de passer par-dessus l'encadré tour/phase. -->
         <header class="game-header panel border-b px-6 h-16 shrink-0 relative grid grid-cols-[minmax(max-content,1fr)_minmax(0,42rem)_minmax(max-content,1fr)] items-center gap-4 shadow-md z-10">
             <!-- Gauche : Titre -->
-            <div class="flex items-center space-x-2 justify-self-start">
-                <span class="font-display font-bold tracking-wider text-gilt text-base uppercase">Lantern Hollow</span>
+            <div class="flex items-center gap-2 justify-self-start">
+                <span class="hud-brand-dot" aria-hidden="true"></span>
+                <span class="font-display font-bold tracking-wider text-gilt text-lg uppercase">Lantern Hollow</span>
             </div>
 
             <!-- Centre : Bandeau d'annonces -->
             <div class="min-w-0">
-                <div id="game-announcement" class="announcement panel relative px-6 py-2 rounded-xl text-sm text-gold italic text-center shadow-lg w-full truncate">
+                <div id="game-announcement" class="announcement panel relative px-6 py-2 rounded-lg text-sm text-center shadow-lg w-full truncate">
                     En attente du début de la partie...
                 </div>
             </div>
 
             <!-- Droite : Encadré tour/phase/vivants + Badge de statut -->
             <div class="flex items-center gap-3 justify-self-end whitespace-nowrap">
-                <div class="py-1.5 rounded-xl flex items-center justify-between gap-3 font-mono whitespace-nowrap shrink-0">
-                    
+                <div class="hud-cluster whitespace-nowrap shrink-0">
+
                     <!-- 1. Tour de jeu -->
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-sm uppercase tracking-wide leading-none">Tour</span>
-                        <span id="game-day" class="font-mono text-sm font-bold leading-none text-gilt">0</span>
+                    <div class="hud-stat">
+                        <span class="hud-stat-label">Tour</span>
+                        <span id="game-day" class="hud-stat-value">0</span>
                     </div>
+
+                    <span class="hud-divider" aria-hidden="true"></span>
 
                     <!-- 2. Phase & Icône dynamiques -->
-                    <div class="flex items-center gap-1.5">
-                        <!-- Conteneur de l'icône piloté par JS -->
-                        <div id="phase-icon-container" class="phase-icon phase-tone panel flex size-8 items-center justify-center rounded-full shrink-0 self-center" data-phase="discussion">
+                    <div class="flex items-center gap-2">
+                        <div id="phase-icon-container" class="phase-icon phase-tone flex size-8 items-center justify-center rounded-full shrink-0 self-center" data-phase="discussion">
                         </div>
-                        <div class="flex items-center gap-1.5">
-                            <span class="text-sm uppercase tracking-wide leading-none">Phase</span>
-                            <span id="game-phase" class="phase-tone font-display text-lg leading-none uppercase" data-phase="discussion">----</span>
+                        <div class="flex items-baseline gap-1.5">
+                            <span class="hud-stat-label">Phase</span>
+                            <span id="game-phase" class="phase-tone font-display text-base leading-none uppercase tracking-wide" data-phase="discussion">----</span>
                         </div>
                     </div>
 
+                    <span class="hud-divider" aria-hidden="true"></span>
+
                     <!-- 3. Joueurs vivants -->
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-sm uppercase tracking-wide leading-none">Vivants</span>
-                        <strong id="alive-count" class="font-mono text-sm font-bold leading-none text-gilt">--</strong>
+                    <div class="hud-stat">
+                        <span class="hud-stat-label">Vivants</span>
+                        <strong id="alive-count" class="hud-stat-value">--</strong>
                     </div>
                 </div>
 
@@ -531,12 +535,12 @@
                 <!-- Bas : Liste des joueurs, statuts & notes de soupçon -->
                 <!-- Prend toute la hauteur restante sous l'encadré d'action ; la liste défile. -->
                 <div class="flex-1 min-h-0 px-3 pb-3 pt-2 flex flex-col">
-                    <div class="flex items-baseline justify-between gap-2 mb-2 shrink-0">
-                        <h3 class="font-display text-lg text-gilt">Les convives</h3>
-                        <span id="players-count" class="text-xs opacity-60 whitespace-nowrap"></span>
+                    <div class="players-panel-header flex items-baseline justify-between gap-2 mb-3 shrink-0">
+                        <h3 class="font-display text-lg tracking-wide text-gilt">Les convives</h3>
+                        <span id="players-count" class="players-count-pill whitespace-nowrap"></span>
                     </div>
                     <div id="players-notes-list" class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 pr-1">
-                        <div class="italic text-sm opacity-60">Chargement des joueurs...</div>
+                        <div class="font-sans text-sm italic opacity-70">Chargement des joueurs...</div>
                     </div>
                 </div>
 

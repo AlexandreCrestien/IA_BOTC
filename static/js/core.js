@@ -94,6 +94,14 @@ function normalizeText(s) {
     return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 }
 
+// Portraits des personnages (Bloodborne / victorien sombre)
+const AI_PORTRAIT_IDS = new Set(["p1", "p2", "p3", "p4", "p5"]);
+function getPortraitUrl(id) {
+    if (AI_PORTRAIT_IDS.has(id)) return `/img/portraits/${id}.jpg`;
+    if (id && id === playerId) return `/img/portraits/human.jpg`;
+    return null;
+}
+
 // Heure locale (HH:MM)
 function currentTime() {
     return new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });

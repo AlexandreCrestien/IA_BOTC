@@ -1,52 +1,79 @@
 /* ==========================================================
-   Lantern Hollow - Design System Lovable (Vanilla)
+   Lantern Hollow - Design System (Bloodborne / Dark Victorian Gothic)
    ========================================================== */
 
-/* Variables du Thème Lovable */
+/* Design Tokens — Yharnam / Hunter's Dream */
 :root {
-  --radius: 0.5rem;
-  --background: oklch(0.145 0.018 295);
-  --foreground: oklch(0.91 0.02 85);
-  --card: color-mix(in oklab, var(--secondary) 70%, transparent);
-  --card-foreground: oklch(0.91 0.02 85);
-  --popover: oklch(0.2 0.025 295);
-  --popover-foreground: oklch(0.91 0.02 85);
-  --primary: oklch(0.47 0.16 315);
-  --primary-foreground: oklch(0.96 0.012 85);
-  --border: oklch(0.3 0.025 290);
-  --input: oklch(0.29 0.025 290);
-  --secondary: oklch(0.24 0.02 280);
+  --radius: 0.375rem;
+  --radius-lg: 0.5rem;
 
-  --gold: oklch(0.76 0.115 80);
-  --gold-dim: oklch(0.56 0.085 72);
-  --blood: oklch(0.5 0.18 22);
-  --night: oklch(0.42 0.13 280);
-  --day: oklch(0.8 0.12 78);
+  /* Surfaces & Profondeur (Fer forgé / Suie / Pierre humide) */
+  --background: #09090c;
+  --surface-hud: rgba(11, 11, 15, 0.94);
+  --surface-card: rgba(18, 17, 22, 0.9);
+  --surface-card-hover: rgba(26, 24, 31, 0.96);
+  --surface-input: rgba(10, 10, 14, 0.92);
+  --secondary: #17161c;
+  --card: color-mix(in oklab, var(--secondary) 84%, transparent);
+  --popover: #141318;
 
-  --gradient-seal: linear-gradient(135deg, oklch(0.52 0.17 318), oklch(0.34 0.13 300));
-  --gradient-gilt: linear-gradient(135deg, oklch(0.84 0.12 88), oklch(0.62 0.1 66));
+  /* Texte & Contraste (Parchemin vieilli / Cendre) */
+  --foreground: #e7e0d2;
+  --card-foreground: #e7e0d2;
+  --popover-foreground: #e7e0d2;
+  --text-muted: #938c82;
+
+  /* Accents (Laiton terni / Sang séché / Clair de lune) */
+  --primary: #7f1d24;
+  --primary-foreground: #f4efe6;
+  --gold: #c8a258;
+  --gold-bright: #e5c478;
+  --gold-dim: #7a6234;
+
+  /* Bordures & Séparateurs (Fer forgé & Laiton) */
+  --border: rgba(200, 162, 88, 0.16);
+  --border-strong: rgba(200, 162, 88, 0.38);
+  --input: rgba(200, 162, 88, 0.22);
+
+  /* États sémantiques */
+  --blood: #9e242c;
+  --night: #8da4c7;
+  --day: #e5c478;
+  --alive-color: #7cc49b;
+  --dead-color: #d48282;
+
+  /* Typographie */
+  --font-display: "IM Fell English SC", "Cormorant Garamond", Georgia, serif;
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Inter", "Alegreya Sans", system-ui, -apple-system, sans-serif;
+
+  /* Dégradés & Ombres */
+  --gradient-seal: linear-gradient(135deg, #8f1d24, #4e0f15);
+  --gradient-gilt: linear-gradient(135deg, #ebd08c, #b5893e);
   --gradient-veil: linear-gradient(
     180deg,
-    oklch(0.145 0.018 295 / 35%) 0%,
-    oklch(0.145 0.018 295 / 70%) 55%,
-    oklch(0.12 0.018 295 / 96%) 100%
+    rgba(9, 9, 12, 0.5) 0%,
+    rgba(9, 9, 12, 0.8) 55%,
+    rgba(6, 6, 9, 0.97) 100%
   );
 
-  --shadow-panel: 0 20px 50px -20px oklch(0.05 0.02 295 / 80%);
-  --shadow-seal: 0 8px 24px -8px oklch(0.47 0.16 315 / 70%);
+  --shadow-panel: 0 20px 50px -18px rgba(0, 0, 0, 0.92);
+  --shadow-hud: 0 10px 30px -8px rgba(0, 0, 0, 0.92), inset 0 -1px 0 rgba(200, 162, 88, 0.18);
+  --shadow-card: 0 4px 18px -4px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.025);
+  --shadow-seal: 0 8px 24px -8px rgba(143, 29, 36, 0.65);
 }
 
-/* Polices Gothiques / Victoriennes */
+/* Hiérarchie Typographique : Serif uniquement pour les titres, Sans-serif pour l'UI et la lecture */
 .font-display {
-  font-family: "IM Fell English SC", "Cormorant Garamond", Georgia, serif;
+  font-family: var(--font-display);
 }
 
 .font-serif {
-  font-family: "Cormorant Garamond", Georgia, serif;
+  font-family: var(--font-serif);
 }
 
 .font-sans {
-  font-family: "Alegreya Sans", system-ui, sans-serif;
+  font-family: var(--font-sans);
 }
 
 /* Scrollbar sombre */
@@ -66,13 +93,13 @@
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: "Alegreya Sans", system-ui, sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
-/* Arrière-plan général avec fond Lovable */
+/* Arrière-plan général (Ambiance Victorienne Sombre / Bloodborne) */
 .bg-game-background {
-  background-image: var(--gradient-veil), url('../img/background.jpg');
+  background-image: var(--gradient-veil), url('../img/bg-victorian.jpg');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -246,28 +273,118 @@ body {
 }
 .night-history-item.is-result .night-history-turn { color: #f87171; }
 
+/* ==========================================================
+   Top HUD (En-tête du jeu)
+   ========================================================== */
+.game-header {
+  position: relative;
+  z-index: 20;
+  background-color: var(--surface-hud);
+  border-color: var(--border);
+  box-shadow: var(--shadow-hud);
+}
+
+.hud-brand-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: var(--gold-bright);
+  box-shadow: 0 0 10px 2px rgba(245, 196, 105, 0.55);
+  flex-shrink: 0;
+}
+
+.hud-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius);
+  background-color: rgba(17, 16, 21, 0.94);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.hud-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.hud-stat-label {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.hud-stat-value {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.hud-divider {
+  width: 1px;
+  height: 1rem;
+  background-color: var(--border);
+}
+
 /* En-tête : couleur de la phase en cours (icône + libellé) */
 .phase-tone[data-phase="discussion"] { color: var(--day); }
 .phase-tone[data-phase="nuit"]       { color: var(--night); }
-.phase-tone[data-phase="vote"]       { color: var(--blood); }
+.phase-tone[data-phase="vote"]       { color: #f87171; }
+
+.phase-icon {
+  background-color: rgba(14, 12, 18, 0.9);
+  border: 1px solid var(--border);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.phase-icon[data-phase="discussion"] {
+  border-color: rgba(229, 196, 120, 0.45);
+  box-shadow: 0 0 12px -2px rgba(229, 196, 120, 0.3);
+}
+.phase-icon[data-phase="nuit"] {
+  border-color: rgba(141, 164, 199, 0.45);
+  box-shadow: 0 0 12px -2px rgba(141, 164, 199, 0.3);
+}
+.phase-icon[data-phase="vote"] {
+  border-color: rgba(158, 36, 44, 0.6);
+  box-shadow: 0 0 12px -2px rgba(158, 36, 44, 0.45);
+}
 
 /* Badge de connexion */
 .connection-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
   border-radius: 9999px;
-  padding: 0.125rem 0.625rem;
+  padding: 0.22rem 0.65rem;
+  font-family: var(--font-sans);
   font-size: 0.75rem;
   line-height: 1rem;
   font-weight: 600;
   white-space: nowrap;
-  border: 1px solid #15803d;
-  background-color: rgb(20 83 45 / 50%);
-  color: #4ade80;
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 5%);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  background-color: rgba(16, 70, 48, 0.45);
+  color: #6ee7b7;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
+}
+.connection-badge::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 9999px;
+  background-color: currentColor;
+  box-shadow: 0 0 6px currentColor;
 }
 .connection-badge[data-state="offline"] {
-  border-color: #b91c1c;
-  background-color: rgb(127 29 29 / 50%);
-  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.45);
+  background-color: rgba(127, 29, 29, 0.48);
+  color: #fca5a5;
 }
 
 /* Ornements (Lignes de séparation avec losange ou texte) */
@@ -382,64 +499,153 @@ body {
 /* ==========================================================
    Liste des convives (sidebar droite)
    ========================================================== */
-.player-card {
-  border: 1px solid color-mix(in oklab, var(--gold-dim) 55%, transparent);
-  background-color: color-mix(in oklab, var(--gold) 5%, color-mix(in oklab, var(--background) 60%, transparent));
-  box-shadow: 0 0 12px -4px oklch(0.76 0.115 80 / 20%);
+.players-panel-header {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.5rem;
 }
-/* Joueur mort : on atténue l'avatar, le nom et la liste, mais pas le statut */
-.player-card.is-dead .player-avatar,
-.player-card.is-dead .player-name,
-.player-card.is-dead .suspicion-select {
+
+.players-count-pill {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.player-card {
+  border: 1px solid var(--border);
+  background-color: var(--surface-card);
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+}
+.player-card:hover {
+  border-color: var(--border-strong);
+  background-color: var(--surface-card-hover);
+}
+
+/* Joueur mort : style désaturé lisible (pas de rouge sombre illisible) */
+.player-card.is-dead {
+  background-color: rgba(16, 14, 21, 0.72);
+  border-color: rgba(158, 149, 137, 0.18);
+  box-shadow: none;
+}
+.player-card.is-dead .player-avatar {
   opacity: 0.55;
+  filter: grayscale(0.8);
+  border-color: rgba(158, 149, 137, 0.35);
+  color: var(--text-muted);
+}
+.player-card.is-dead .player-name {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: rgba(224, 145, 145, 0.55);
+}
+.player-card.is-dead .suspicion-select {
+  opacity: 0.78;
 }
 
 .player-avatar {
+  position: relative;
+  overflow: hidden;
   border: 1.5px solid var(--gold);
-  background-color: var(--secondary);
-  color: var(--gold);
+  background: radial-gradient(circle at 35% 30%, rgba(200, 162, 88, 0.18), var(--secondary));
+  color: var(--gold-bright);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 }
 
-.status-alive { color: oklch(0.72 0.12 150); }
-.status-dead  { color: oklch(0.66 0.22 25); }
+.avatar-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
 
-/* Liste déroulante des soupçons (sombre, y compris le menu natif) */
+.status-alive,
+.status-dead {
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0.22rem 0.48rem;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.status-alive {
+  color: var(--alive-color);
+  background-color: rgba(16, 70, 48, 0.35);
+  border: 1px solid rgba(110, 231, 183, 0.28);
+}
+
+.status-alive-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background-color: currentColor;
+}
+
+.status-dead {
+  color: var(--dead-color);
+  background-color: rgba(88, 32, 38, 0.38);
+  border: 1px solid rgba(224, 145, 145, 0.3);
+}
+
+/* Liste déroulante des soupçons (sans-serif, haut contraste) */
 .suspicion-select {
   color-scheme: dark;
   width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 0.375rem;
-  background-color: color-mix(in oklab, var(--background) 70%, transparent);
-  color: color-mix(in oklab, var(--foreground) 80%, transparent);
-  padding: 0.25rem 0.5rem;
-  font-size: 0.75rem;
-  transition: border-color 0.15s ease;
+  font-family: var(--font-sans);
+  border: 1px solid var(--input);
+  border-radius: 0.45rem;
+  background-color: var(--surface-input);
+  color: var(--foreground);
+  padding: 0.35rem 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
-.suspicion-select:hover { border-color: var(--gold-dim); }
-.suspicion-select:focus { outline: none; border-color: var(--gold); }
+.suspicion-select:hover {
+  border-color: var(--gold);
+  background-color: rgba(23, 20, 31, 0.96);
+}
+.suspicion-select:focus {
+  outline: none;
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 2px rgba(212, 163, 89, 0.25);
+}
 .suspicion-select option,
 .suspicion-select optgroup {
   background-color: var(--popover);
   color: var(--popover-foreground);
+  font-family: var(--font-sans);
 }
 
 /* Allié connu (camp du mal) : carte et étiquette teintées sang */
 .player-card.is-ally {
-  border-color: color-mix(in oklab, var(--blood) 65%, transparent);
-  background-color: color-mix(in oklab, var(--blood) 8%, color-mix(in oklab, var(--background) 60%, transparent));
-  box-shadow: 0 0 12px -4px oklch(0.5 0.18 22 / 40%);
+  border-color: rgba(184, 59, 59, 0.55);
+  background-color: rgba(45, 18, 24, 0.72);
+  box-shadow: 0 4px 16px -4px rgba(184, 59, 59, 0.32);
 }
 .ally-tag {
-  border: 1px solid color-mix(in oklab, var(--blood) 50%, transparent);
-  background-color: color-mix(in oklab, var(--blood) 15%, transparent);
-  color: oklch(0.72 0.14 25);
+  font-family: var(--font-sans);
+  border: 1px solid rgba(224, 145, 145, 0.35);
+  background-color: rgba(184, 59, 59, 0.2);
+  color: #f3b5b5;
 }
 .suspicion-select:disabled {
-  opacity: 0.5;
+  opacity: 0.65;
   cursor: not-allowed;
   font-style: italic;
+  color: var(--text-muted);
 }
-.suspicion-select:disabled:hover { border-color: var(--border); }
+.suspicion-select:disabled:hover {
+  border-color: var(--input);
+  background-color: var(--surface-input);
+}
 
 /* ==========================================================
    Zone centrale : table ronde, codex, barre du rôle
@@ -548,7 +754,12 @@ body {
    (halo + liseré doré qui s'estompent, reflet qui traverse une fois)
    ========================================================== */
 .announcement {
-  border-color: var(--border);
+  border: 1px solid var(--border);
+  background-color: rgba(16, 15, 20, 0.88);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 14px -4px rgba(0, 0, 0, 0.7);
 }
 .announcement.announce-flash {
   animation: announce-glow 2.6s ease-out;
