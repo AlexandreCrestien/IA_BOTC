@@ -363,6 +363,7 @@ def no_pause(monkeypatch):
     async def fake_sleep(seconds):
         pauses.append(seconds)
 
+    monkeypatch.setattr(llm_client, "_next_allowed_at", {})
     monkeypatch.setattr(llm_client.asyncio, "sleep", fake_sleep)
     return pauses
 
@@ -404,12 +405,15 @@ def test_pause_depends_on_the_provider(model, interval):
 
 
 def test_pause_after_a_call_deducts_the_network_time(monkeypatch, no_pause):
-    """Le temps passé à attendre le fournisseur compte dans l'intervalle à respecter (au moins 0,1 s)."""
-    scripted_router(monkeypatch, ["Bonsoir."], model="groq/openai/gpt-oss-20b")
-    times = iter([10.0, 10.5])  # 0,5 s de réseau
-    monkeypatch.setattr(llm_client.time, "perf_counter", lambda: next(times))
+    """Le temps passé à attendre le fournisseur compte dans l'intervalle avant l'appel suivant (0 s après un appel seul)."""
+    scripted_router(monkeypatch, ["Bonsoir.", "Encore."], model="groq/openai/gpt-oss-20b")
+    now = [10.0]
+    monkeypatch.setattr(llm_client.time, "monotonic", lambda: now[0])
     asyncio.run(llm_client.ask_llm("fast", [{"role": "user", "content": "?"}]))
-    assert no_pause == [1.5]  # 2 s pour Groq - 0,5 s de réseau
+    assert no_pause == []  # aucune attente bloquante après le premier appel
+    now[0] = 10.5  # 0,5 s écoulé depuis le début du premier appel
+    asyncio.run(llm_client.ask_llm("fast", [{"role": "user", "content": "?"}]))
+    assert no_pause == [1.5]  # 2 s pour Groq - 0,5 s déjà écoulés
 
 
 def test_simulation_answers_the_summary_and_vote_schema(monkeypatch, no_pause):

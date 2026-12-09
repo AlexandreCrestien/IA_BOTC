@@ -73,6 +73,13 @@ async def run_game(session: GameSession, names: dict[str, str], personality_name
                                       "Le village a rendu son dernier verdict.", achievements=session.unlocked)
             return state
 
+        if tracker.budget_exceeded:
+            logger.warning("Plafond de budget tokens atteint (%d tokens) : arrêt préventif de la partie.",
+                           tracker.total_tokens)
+            close_record(session, GameStatus.INTERRUPTED, turns=state.turn)
+            await send_game_interrupted(session.human_id)
+            return state
+
 
 def _on_game_end(session: GameSession, task: asyncio.Task) -> None:
     """Fin de la tâche de partie. Si elle a planté, le joueur est prévenu (sinon son écran resterait figé)."""

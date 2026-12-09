@@ -1,7 +1,8 @@
 
 import asyncio
 import logging
-from typing import Optional
+import os
+from typing import Awaitable, Callable, Optional
 
 from backend.ai.agent import Agent
 from backend.ai.memory_manager import MemoryManager
@@ -9,7 +10,8 @@ from backend.models import EventType
 
 logger = logging.getLogger(__name__)
 
-MAX_PUBLIC_MESSAGES = 10
+# 6 messages par défaut (1 tour de table complet + 1 relance) : plus rythmé et ~40 % moins coûteux.
+MAX_PUBLIC_MESSAGES = max(1, int(os.getenv("MAX_PUBLIC_MESSAGES", "6")))
 
 # Ordre de parole et obligation de parler, par personnalité (clé = nom du fichier skill).
 personalities = [
@@ -32,14 +34,20 @@ def _rule_for(agent: Agent) -> dict:
     return DEFAULT_RULE
 
 
-async def public_conversation(agents: list[Agent], memory: MemoryManager,
-                              max_messages: int = MAX_PUBLIC_MESSAGES,
-                              failures: Optional[list[tuple[int, str]]] = None) -> list[tuple[str, str]]:
+async def public_conversation(
+    agents: list[Agent],
+    memory: MemoryManager,
+    max_messages: int = MAX_PUBLIC_MESSAGES,
+    failures: Optional[list[tuple[int, str]]] = None,
+    on_message: Optional[Callable[[str, str], Awaitable[None]]] = None,
+    on_failure: Optional[Callable[[str], Awaitable[None]]] = None,
+) -> list[tuple[str, str]]:
     """Phase de conversation publique entre les agents IA (l'humain n'est pas dans `agents`).
 
     Les agents parlent à tour de rôle dans l'ordre des personnalités, jusqu'à max_messages au total.
     Les personnalités non obligées peuvent passer leur tour.
-    Chaque message est enregistré tout de suite dans la mémoire, pour que le suivant le voie.
+    Chaque message est enregistré tout de suite dans la mémoire, pour que le suivant le voie,
+    et transmis immédiatement au callback `on_message` s'il est fourni (affichage au fil de l'eau).
 
     Renvoie la liste des messages (id_joueur, texte), dans l'ordre, pour l'affichage.
     failures reçoit (position dans les messages, id) pour chaque agent dont l'IA n'a pas répondu :
@@ -64,12 +72,16 @@ async def public_conversation(agents: list[Agent], memory: MemoryManager,
                 failed.add(agent.player_id)
                 if failures is not None:
                     failures.append((len(said), agent.player_id))
+                if on_failure is not None:
+                    await on_failure(agent.player_id)
                 continue
             if text is None:
                 logger.info("%s passe son tour", agent.player_id)
                 continue
             memory.add_public(EventType.PUBLIC_MESSAGE, agent.player_id, text)
             said.append((agent.player_id, text))
+            if on_message is not None:
+                await on_message(agent.player_id, text)
             said_this_round += 1
         if said_this_round == 0:
             break  # tout le monde a passé (ou échoué) : la discussion est finie

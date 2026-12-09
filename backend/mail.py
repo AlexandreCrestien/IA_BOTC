@@ -75,7 +75,14 @@ def send_mail(to: str, subject: str, body: str) -> bool:
         except (OSError, smtplib.SMTPException):
             logger.exception("Échec de l'envoi de l'e-mail « %s » à %s", subject, mask_email(to))
             return False
-    # Mode console (développement local) : l'e-mail entier, adresse et lien compris, pour pouvoir s'en servir
+    # Mode console : bloqué/masqué en production pour éviter toute fuite d'e-mail ou de lien de réinitialisation
+    if os.getenv("APP_ENV", "").strip().lower() == "production":
+        logger.warning(
+            "MAIL_MODE=console actif en production : e-mail « %s » pour %s non affiché dans les journaux.",
+            subject, mask_email(to),
+        )
+        return False
+    # Développement local : l'e-mail entier, adresse et lien compris, pour pouvoir s'en servir
     separator = "-" * 64
     logger.info("E-mail (MAIL_MODE=console, non envoyé)\n%s\nÀ : %s\nObjet : %s\n\n%s\n%s",
                 separator, to, subject, body, separator)

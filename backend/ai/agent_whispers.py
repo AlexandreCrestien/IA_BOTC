@@ -9,6 +9,8 @@ Les deux agents ne se parlent pas vraiment (trop d'appels LLM) :
 """
 import logging
 import random
+import re
+import unicodedata
 from itertools import combinations
 from typing import Optional
 
@@ -16,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from backend.ai.llm_client import ask_llm_json
 from backend.ai.memory_manager import MemoryManager, game_master
-from backend.models import Alignment, EventType, GameState, RoleKey
+from backend.models import Alignment, EventType, GameState, Role, RoleKey
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +29,40 @@ INFO_ROLES = {RoleKey.MEDIUM, RoleKey.INQUISITOR}
 SOLICITATION_PENALTY = 0.25  # par entretien passé de chacun des deux agents
 
 NEUTRAL_SUMMARY = "Vous avez échangé quelques banalités, sans rien apprendre de décisif."
+
+# Expressions méta ou d'alignement qui ne doivent jamais apparaître dans un résumé de conversation
+_META_LEAK_PATTERNS = (
+    r"\bvrai\s+role\b",
+    r"\bcamp\s+du\s+mal\b",
+    r"\bcamp\s+du\s+bien\b",
+    r"\balignment\b",
+    r"\bprompt\s+systeme\b",
+)
+
+
+def _normalize_for_check(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text)
+    ascii_only = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return ascii_only.lower()
+
+
+def _leaks_secret_role(summary: str, viewer_role: Role, other_role: Role) -> bool:
+    """Vérifie qu'un résumé généré ne révèle pas le vrai rôle secret d'un joueur du Mal à un joueur du Bien,
+    ni des termes internes du prompt."""
+    normalized = _normalize_for_check(summary)
+    if any(re.search(pattern, normalized) for pattern in _META_LEAK_PATTERNS):
+        return True
+    if viewer_role.alignment == Alignment.GOOD and other_role.alignment == Alignment.EVIL:
+        forbidden_terms = {
+            _normalize_for_check(other_role.name_FR),
+            _normalize_for_check(other_role.name_EN),
+            "demon",
+            "complice",
+        }
+        for term in forbidden_terms:
+            if term and re.search(rf"\b{re.escape(term)}s?\b", normalized):
+                return True
+    return False
 
 
 def pair_weight(state: GameState, pair: frozenset[str], past: list[tuple[int, frozenset[str]]], turn: int) -> float:
@@ -98,6 +134,9 @@ def _summary_messages(state: GameState, memory: MemoryManager, pair: tuple[str, 
         "- Chaque résumé ne contient que ce que ce joueur peut savoir : jamais le vrai rôle de l'autre, "
         "sauf s'il le connaissait déjà ou si l'autre le lui a dit sincèrement. Ce que l'autre a prétendu "
         "est rapporté comme une affirmation, pas comme un fait.\n"
+        "- INTERDICTION ABSOLUE : si un joueur du camp du bien parle avec un joueur du camp du mal, "
+        "ne mentionne JAMAIS le vrai rôle maléfique (ex. Faucheur, Apothicaire) ni l'alignement du joueur du mal "
+        "dans le résumé du joueur du bien.\n"
         'Réponds uniquement en JSON : {"resume_1": "...", "resume_2": "..."}.'
     )
     return [{"role": "system", "content": system}, {"role": "user", "content": instruction}]
@@ -105,7 +144,8 @@ def _summary_messages(state: GameState, memory: MemoryManager, pair: tuple[str, 
 
 async def write_whisper_summaries(state: GameState, memory: MemoryManager, pair: tuple[str, str]) -> None:
     """Un seul appel LLM : un résumé par agent, ajouté à sa seule mémoire personnelle.
-    Si l'appel échoue, chacun garde un souvenir neutre (la conversation a été annoncée publiquement)."""
+    Un contrôle post-génération empêche toute fuite du rôle secret d'un joueur du mal vers un joueur du bien.
+    Si l'appel échoue (ou fuit), le résumé concerné est remplacé par un souvenir neutre."""
     first, second = pair
     try:
         result = await ask_llm_json("capable", _summary_messages(state, memory, pair), WhisperSummaries)
@@ -114,6 +154,12 @@ async def write_whisper_summaries(state: GameState, memory: MemoryManager, pair:
         logger.exception("Résumés de la conversation privée %s / %s impossibles", first, second)
         summaries = (NEUTRAL_SUMMARY, NEUTRAL_SUMMARY)
     for pid, other, summary in ((first, second, summaries[0]), (second, first, summaries[1])):
+        if _leaks_secret_role(summary, state.player(pid).role, state.player(other).role):
+            logger.warning(
+                "Fuite potentielle détectée dans le résumé privé de %s (entretien avec %s) : remplacement neutre.",
+                pid, other,
+            )
+            summary = NEUTRAL_SUMMARY
         memory.add_personal(EventType.PRIVATE_SUMMARY, game_master,
                             f"Conversation privée avec {memory.name_of(other)} : {summary}", pid)
     logger.info("Conversation privée entre agents %s et %s terminée", first, second)
