@@ -5,6 +5,7 @@ import pytest
 import backend.ai.agent as agent_module
 from backend.ai.agent import PASS, Agent
 from backend.ai.conversations import (
+    MAX_PUBLIC_MESSAGES,
     choose_agent_for_human,
     private_replies,
     public_conversation,
@@ -64,8 +65,8 @@ def test_order_follows_personalities(memory, fake_llm):
 def test_stops_at_max_messages(memory, fake_llm):
     agents = make_agents(memory, ["agitator", "paranoid", "clown", "strategist", "observer"])
     said = asyncio.run(public_conversation(agents, memory))
-    assert len(said) == 10
-    assert len(fake_llm.calls) == 10  # pas d'appel inutile après la limite
+    assert len(said) == MAX_PUBLIC_MESSAGES
+    assert len(fake_llm.calls) == MAX_PUBLIC_MESSAGES  # pas d'appel inutile après la limite
 
 
 def test_messages_are_saved_in_memory_for_everyone(memory, fake_llm):

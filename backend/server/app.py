@@ -5,12 +5,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.accounts.service import ensure_admin
 from backend.db import get_session, init_db
+from backend.mail import app_url
 from backend.server.account_removal import purge_periodically
 from backend.server.auth import router as auth_router
 from backend.server.game_routes import router as game_router
@@ -51,6 +53,22 @@ app = FastAPI(
     description="API en temps réel (websockets) pour lier le moteur de jeu Python et le frontend.",
     version="1.0.0",
     lifespan=lifespan,
+)
+
+
+def _cors_origins() -> list[str]:
+    """Origines autorisées pour CORS : ALLOWED_ORIGINS (.env), sinon l'origine APP_URL."""
+    raw = os.getenv("ALLOWED_ORIGINS", "")
+    explicit = [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
+    return explicit or [app_url()]
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins(),
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
 
 app.include_router(ws_router)

@@ -72,6 +72,9 @@ function credentialsError(mode, fields) {
             return "Veuillez entrer un pseudo, une adresse e-mail et un mot de passe.";
         }
         if (fields.password !== fields.confirm) return "Les deux mots de passe ne correspondent pas.";
+        if (fields.consent === false) {
+            return "Veuillez accepter les informations RGPD et IA pour créer votre compte.";
+        }
         return null;
     }
     if (!fields.login || !fields.password) return "Veuillez entrer votre pseudo (ou e-mail) et votre mot de passe.";
@@ -185,6 +188,7 @@ async function submitWelcomeAccount(mode) {
             email: readField('register-email').trim(),
             password: readField('register-password'),
             confirm: readField('register-password-confirm'),
+            consent: document.getElementById('register-consent')?.checked ?? true,
         }
         : { login: readField('login-identifier').trim().normalize('NFC'), password: readField('login-password') };
     const error = credentialsError(mode, fields);

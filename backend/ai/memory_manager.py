@@ -125,18 +125,23 @@ class MemoryManager:
 
     def context_for(self, player: str) -> str:
         """Texte à injecter dans le prompt de l'agent : tout ce que ce joueur sait, en français.
-        Les messages publics des tours déjà résumés (DAILY_OPINION présent) sont omis pour alléger le contexte."""
+        Les messages publics des tours déjà résumés (DAILY_OPINION présent) sont omis pour alléger le contexte ;
+        les messages publics non résumés vieux de 2 tours ou plus (ex. agents morts qui ne résument plus)
+        sont également écartés afin de borner la taille du prompt."""
         events = self.events_for(player)
 
         # Tours pour lesquels ce joueur a produit un résumé de journée
         summarized_turns = {
             e.turn for e in events if e.type == EventType.DAILY_OPINION
         }
+        oldest_kept_public_turn = self.turn - 1
 
         lines = []
         for e in events:
             # Messages publics d'un tour déjà résumé → remplacés par le DAILY_OPINION
-            if e.type == EventType.PUBLIC_MESSAGE and e.turn in summarized_turns:
+            if e.type == EventType.PUBLIC_MESSAGE and (
+                e.turn in summarized_turns or e.turn < oldest_kept_public_turn
+            ):
                 continue
             lines.append(self._format_event(player, e))
 

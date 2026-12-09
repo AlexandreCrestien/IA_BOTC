@@ -45,7 +45,11 @@ class TurnResult(NamedTuple):
 
 def _is_valid_choice(state: GameState, player_id: str, choice: tuple[str, ...]) -> bool:
     legal = legal_actions(state, player_id)
-    return len(choice) == legal.count and all(target in legal.targets for target in choice)
+    return (
+        len(choice) == legal.count
+        and len(set(choice)) == len(choice)
+        and all(target in legal.targets for target in choice)
+    )
 
 
 def collect_night_choices(

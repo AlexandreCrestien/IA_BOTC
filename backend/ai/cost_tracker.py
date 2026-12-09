@@ -17,6 +17,10 @@ _CO2_G_PER_1K = 0.3
 # Les montants restent enregistrés en dollars ; seul le panel admin les convertit.
 EUR_PER_USD = float(os.getenv("EUR_PER_USD", "0.92"))
 
+# Plafond recommandé par partie (0 pour désactiver) et seuil d'alerte préventive (80 %).
+TOKEN_BUDGET_PER_GAME = int(os.getenv("TOKEN_BUDGET_PER_GAME", "200000"))
+_BUDGET_WARN_RATIO = 0.8
+
 _MAX_RECENT = 50  # appels récents conservés pour l'admin
 
 
@@ -84,9 +88,12 @@ def _extract_cost(kwargs: dict) -> float:
 class _CostTracker(litellm.CustomLogger):
     """Callback LiteLLM enregistré à l'import : intercepte chaque appel réussi."""
 
-    def __init__(self):
+    def __init__(self, token_budget: int | None = None):
         self._calls: list[_Call] = []
         self._lock = Lock()
+        self._token_budget = TOKEN_BUDGET_PER_GAME if token_budget is None else token_budget
+        self._budget_warned = False
+        self._budget_exceeded_logged = False
 
     # ── Callbacks LiteLLM (synchrone et asynchrone) ──────────────────────────
 
@@ -125,10 +132,35 @@ class _CostTracker(litellm.CustomLogger):
                 self._calls.append(call)
                 if len(self._calls) > 10_000:  # plafond mémoire
                     self._calls = self._calls[-5_000:]
+                total_so_far = sum(c.total_tokens for c in self._calls)
+                budget = self._token_budget
+                if budget > 0:
+                    if total_so_far >= budget and not self._budget_exceeded_logged:
+                        self._budget_exceeded_logged = True
+                        self._budget_warned = True
+                        logger.warning(
+                            "cost_tracker: plafond de tokens par partie atteint (%d / %d tokens)",
+                            total_so_far, budget,
+                        )
+                    elif total_so_far >= int(budget * _BUDGET_WARN_RATIO) and not self._budget_warned:
+                        self._budget_warned = True
+                        logger.warning(
+                            "cost_tracker: 80%% du budget de tokens atteint (%d / %d tokens)",
+                            total_so_far, budget,
+                        )
         except Exception:
             logger.exception("cost_tracker: erreur lors de l'enregistrement d'un appel")
 
     # ── API publique ──────────────────────────────────────────────────────────
+
+    @property
+    def total_tokens(self) -> int:
+        with self._lock:
+            return sum(c.total_tokens for c in self._calls)
+
+    @property
+    def budget_exceeded(self) -> bool:
+        return self._token_budget > 0 and self.total_tokens >= self._token_budget
 
     def snapshot(self) -> dict:
         """Résumé de tous les appels depuis la dernière remise à zéro (début de la partie en cours, game_runner.py)."""
@@ -159,6 +191,7 @@ class _CostTracker(litellm.CustomLogger):
             for c in reversed(calls[-_MAX_RECENT:])
         ]
 
+        budget = self._token_budget
         return {
             "total_calls": len(calls),
             "total_tokens": total_tokens,
@@ -168,6 +201,8 @@ class _CostTracker(litellm.CustomLogger):
             "total_co2_g": round(total_co2, 3),
             "avg_latency_s": round(avg_latency_s, 2),
             "total_duration_s": round(total_duration_s, 1),
+            "token_budget": budget,
+            "budget_exceeded": budget > 0 and total_tokens >= budget,
             "by_model": _format_groups(by_model),
             "by_profile": _format_groups(by_profile),
             "recent": recent,
@@ -176,6 +211,8 @@ class _CostTracker(litellm.CustomLogger):
     def reset(self) -> None:
         with self._lock:
             self._calls.clear()
+            self._budget_warned = False
+            self._budget_exceeded_logged = False
 
 
 # ── Enregistrement automatique ────────────────────────────────────────────────

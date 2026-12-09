@@ -191,10 +191,21 @@ async def _collect_votes(discussion: GameState, day_state: GameState, agents: di
     bound = bound_valets(day_state)
     failures: list[str] = []
     main_agents = {pid: a for pid, a in agents.items() if pid not in bound}
-    answers = await collect_ai_summaries_and_votes(discussion, day_state, main_agents, memory,
-                                                    failures=failures)
     if day_state.player(human_id).can_vote and human_id not in bound:
-        answers[human_id] = await human.vote(day_state, human_id)
+        # L'humain choisit son vote pendant que les IA résument la journée et votent en parallèle
+        ai_task = asyncio.create_task(
+            collect_ai_summaries_and_votes(discussion, day_state, main_agents, memory, failures=failures)
+        )
+        try:
+            human_vote = await human.vote(day_state, human_id)
+            answers = await ai_task
+        except BaseException:
+            ai_task.cancel()
+            raise
+        answers[human_id] = human_vote
+    else:
+        answers = await collect_ai_summaries_and_votes(discussion, day_state, main_agents, memory,
+                                                        failures=failures)
     for valet_id, master_id in bound.items():
         if answers.get(master_id) is None:
             answers[valet_id] = None  # son maître n'a pas voté : le Valet ne peut pas voter
@@ -236,11 +247,21 @@ async def play_turn(
         allies = None
 
     night_failures: list[str] = []
-    ai_night = await collect_ai_night_choices(state, agents, failures=night_failures)
-    await _report_failures(state, human, night_failures, "night")
     human_night: dict[str, tuple[str, ...]] = {}
     if _human_must_choose(state, human_id):
-        human_night[human_id] = await human.night_choice(state, human_id)
+        # L'humain choisit sa cible de nuit pendant que les IA calculent les leurs en parallèle
+        ai_night_task = asyncio.create_task(
+            collect_ai_night_choices(state, agents, failures=night_failures)
+        )
+        try:
+            human_night[human_id] = await human.night_choice(state, human_id)
+            ai_night = await ai_night_task
+        except BaseException:
+            ai_night_task.cancel()
+            raise
+    else:
+        ai_night = await collect_ai_night_choices(state, agents, failures=night_failures)
+    await _report_failures(state, human, night_failures, "night")
     night_answers = {**ai_night, **human_night}
     after_night, night_choices = play_night(state, rng, lambda s, pid: night_answers.get(pid, ()))
     record_night_choices(after_night, night_choices, memory)
@@ -257,17 +278,16 @@ async def play_turn(
     if winner(after_night) is not None:
         return TurnResult(after_night, night_choices, {}, None, night_deaths, winner(after_night))
 
-    # DISCUSSION : IA entre elles, puis l'humain (vivant ou mort)
+    # DISCUSSION : IA entre elles (affichage au fil de l'eau), puis l'humain (vivant ou mort)
     discussion = after_night.next_phase()
     memory.set_moment(discussion.turn, discussion.phase)
     speakers = [agents[p.id] for p in discussion.players if p.id in agents]
-    public_failures: list[tuple[int, str]] = []
-    said = await public_conversation(speakers, memory, failures=public_failures)
-    # Messages et silences dans l'ordre où ils se sont produits
-    for position, (author, text) in enumerate(said):
-        await _report_failures(discussion, human, [pid for at, pid in public_failures if at == position], "public")
-        await human.show_public_message(discussion, author, text)
-    await _report_failures(discussion, human, [pid for at, pid in public_failures if at >= len(said)], "public")
+    await public_conversation(
+        speakers,
+        memory,
+        on_message=lambda author, msg: human.show_public_message(discussion, author, msg),
+        on_failure=lambda pid: human.show_agent_unavailable(discussion, pid, "public"),
+    )
 
     text = await human.public_message(discussion, human_id)
     if text:

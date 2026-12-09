@@ -126,6 +126,7 @@ def game(page, server, static_url):
     """Joueur connecté (via le vrai formulaire d'accueil) à une partie de 6 joueurs, en journée."""
     page.goto(f"{static_url}/index.html")
     page.fill("#welcome-player-id", PLAYER)
+    page.check("#welcome-consent")
     page.press("#welcome-player-id", "Enter")
     expect(page.locator("#screen-game")).to_be_visible()
     server.send(type="game_state", state={"phase": "discussion", "day": 2, "aliveCount": 5,

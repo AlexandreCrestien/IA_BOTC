@@ -24,6 +24,7 @@ def test_empty_pseudo_shows_error(page, static_url):
 def test_enter_joins_the_game(page, server, static_url):
     page.goto(f"{static_url}/index.html")
     page.fill("#welcome-player-id", PLAYER)
+    page.check("#welcome-consent")
     page.press("#welcome-player-id", "Enter")
 
     expect(page.locator("#screen-game")).to_be_visible()
@@ -36,6 +37,7 @@ def test_unreachable_server_shows_error_and_reenables_button(page, static_url):
     page.add_init_script(FAILING_WEBSOCKET)
     page.goto(f"{static_url}/index.html")
     page.fill("#welcome-player-id", PLAYER)
+    page.check("#welcome-consent")
     page.click("#welcome-join-btn")
 
     expect(page.locator("#welcome-error")).to_contain_text("Impossible de joindre le serveur")
@@ -47,6 +49,7 @@ def test_refused_connection_shows_reason_on_welcome(page, server, static_url):
     server.refuse("Une partie est déjà en cours avec un autre joueur.")
     page.goto(f"{static_url}/index.html")
     page.fill("#welcome-player-id", PLAYER)
+    page.check("#welcome-consent")
     page.click("#welcome-join-btn")
 
     expect(page.locator("#welcome-error")).to_have_text("Une partie est déjà en cours avec un autre joueur.")
@@ -72,9 +75,26 @@ def test_pseudo_is_limited_to_20_characters(page, static_url):
 def test_accented_pseudo_with_apostrophe_is_encoded_in_the_address(page, server, static_url):
     page.goto(f"{static_url}/index.html")
     page.fill("#welcome-player-id", "Zoé_O'Neil")
+    page.check("#welcome-consent")
     page.press("#welcome-player-id", "Enter")
     expect(page.locator("#screen-game")).to_be_visible()
     assert server.route.url.endswith("/ws/Zo%C3%A9_O'Neil")
+
+
+def test_guest_requires_rgpd_and_ai_consent(page, server, static_url):
+    page.goto(f"{static_url}/index.html")
+    page.fill("#welcome-player-id", PLAYER)
+    page.click("#welcome-join-btn")
+    expect(page.locator("#welcome-error")).to_contain_text("IA et RGPD")
+    expect(page.locator("#screen-welcome")).to_be_visible()
+    assert server.route is None
+
+
+def test_legal_modal_opens_from_welcome(page, static_url):
+    page.goto(f"{static_url}/index.html")
+    page.click("#welcome-legal-btn")
+    expect(page.locator("#modal-legal")).to_be_visible()
+    expect(page.locator("#modal-legal")).to_contain_text("Responsable de traitement")
 
 
 def test_guest_token_is_kept_in_memory_and_never_shown(game, server):
