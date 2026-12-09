@@ -8,7 +8,7 @@
     <!-- Polices Google Fonts recommandées par Lovable -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=IM+Fell+English+SC&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=IM+Fell+English+SC&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     <!-- Tailwind CSS v3 compilé -->
     <link rel="stylesheet" href="/css/tailwind.compiled.css">
@@ -69,6 +69,11 @@
                 <input type="text" id="welcome-player-id" placeholder="ex : Sasha" autocomplete="nickname" maxlength="20" autofocus
                     class="welcome-input w-full font-mono">
 
+                <label for="welcome-consent" class="flex items-start gap-2 text-xs text-gray-300 leading-snug cursor-pointer">
+                    <input type="checkbox" id="welcome-consent" class="mt-0.5 shrink-0">
+                    <span>J'ai compris que je joue contre cinq IA et que mon pseudo et mes messages de partie sont transmis aux fournisseurs d'IA (Groq, Google Gemini, OpenRouter, potentiellement hors UE). <button type="button" data-action="open-legal" class="underline text-gold">En savoir plus (RGPD &amp; Mentions légales)</button></span>
+                </label>
+
                 <button type="submit" id="welcome-join-btn" class="w-full bg-seal text-white font-display tracking-wider py-3.5 rounded-xl transition shadow-seal uppercase text-sm font-bold disabled:opacity-60 disabled:cursor-progress">
                     Rejoindre la partie
                 </button>
@@ -124,11 +129,21 @@
                 <input type="password" id="register-password" autocomplete="new-password" class="welcome-input w-full font-mono">
                 <label for="register-password-confirm" class="text-xs font-semibold text-gray-400 uppercase tracking-wider block">Confirmer le mot de passe</label>
                 <input type="password" id="register-password-confirm" autocomplete="new-password" class="welcome-input w-full font-mono">
+                <label for="register-consent" class="flex items-start gap-2 text-xs text-gray-300 leading-snug cursor-pointer">
+                    <input type="checkbox" id="register-consent" class="mt-0.5 shrink-0">
+                    <span>J'accepte le traitement de mes données de compte (conservation : 72 h si non confirmé, 6 mois pour le déroulé des parties, 1 an pour le registre/inactivité) et je sais que mes messages de partie sont transmis aux IA (Groq, Google Gemini, OpenRouter, potentiellement hors UE). <button type="button" data-action="open-legal" class="underline text-gold">Mentions légales &amp; RGPD</button></span>
+                </label>
                 <button type="submit" id="register-btn" class="w-full bg-seal text-white font-display tracking-wider py-3.5 rounded-xl transition shadow-seal uppercase text-sm font-bold disabled:opacity-60 disabled:cursor-progress">
                     Créer mon compte
                 </button>
                 <p id="register-error" role="alert" class="welcome-error hidden text-sm text-center"></p>
             </form>
+
+            <div class="w-full pt-2 border-t border-white/10 text-center">
+                <button type="button" id="welcome-legal-btn" data-action="open-legal" class="text-xs text-gray-400 underline hover:text-gold">
+                    Mentions légales · RGPD &amp; Transparence IA
+                </button>
+            </div>
         </div>
     </div>
 
@@ -140,42 +155,46 @@
              rétrécit (et se tronque) au lieu de passer par-dessus l'encadré tour/phase. -->
         <header class="game-header panel border-b px-6 h-16 shrink-0 relative grid grid-cols-[minmax(max-content,1fr)_minmax(0,42rem)_minmax(max-content,1fr)] items-center gap-4 shadow-md z-10">
             <!-- Gauche : Titre -->
-            <div class="flex items-center space-x-2 justify-self-start">
-                <span class="font-display font-bold tracking-wider text-gilt text-base uppercase">Lantern Hollow</span>
+            <div class="flex items-center gap-2 justify-self-start">
+                <span class="hud-brand-dot" aria-hidden="true"></span>
+                <span class="font-display font-bold tracking-wider text-gilt text-lg uppercase">Lantern Hollow</span>
             </div>
 
             <!-- Centre : Bandeau d'annonces -->
             <div class="min-w-0">
-                <div id="game-announcement" class="announcement panel relative px-6 py-2 rounded-xl text-sm text-gold italic text-center shadow-lg w-full truncate">
+                <div id="game-announcement" class="announcement panel relative px-6 py-2 rounded-lg text-sm text-center shadow-lg w-full truncate">
                     En attente du début de la partie...
                 </div>
             </div>
 
             <!-- Droite : Encadré tour/phase/vivants + Badge de statut -->
             <div class="flex items-center gap-3 justify-self-end whitespace-nowrap">
-                <div class="py-1.5 rounded-xl flex items-center justify-between gap-3 font-mono whitespace-nowrap shrink-0">
-                    
+                <div class="hud-cluster whitespace-nowrap shrink-0">
+
                     <!-- 1. Tour de jeu -->
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-sm uppercase tracking-wide leading-none">Tour</span>
-                        <span id="game-day" class="font-mono text-sm font-bold leading-none text-gilt">0</span>
+                    <div class="hud-stat">
+                        <span class="hud-stat-label">Tour</span>
+                        <span id="game-day" class="hud-stat-value">0</span>
                     </div>
+
+                    <span class="hud-divider" aria-hidden="true"></span>
 
                     <!-- 2. Phase & Icône dynamiques -->
-                    <div class="flex items-center gap-1.5">
-                        <!-- Conteneur de l'icône piloté par JS -->
-                        <div id="phase-icon-container" class="phase-icon phase-tone panel flex size-8 items-center justify-center rounded-full shrink-0 self-center" data-phase="discussion">
+                    <div class="flex items-center gap-2">
+                        <div id="phase-icon-container" class="phase-icon phase-tone flex size-8 items-center justify-center rounded-full shrink-0 self-center" data-phase="discussion">
                         </div>
-                        <div class="flex items-center gap-1.5">
-                            <span class="text-sm uppercase tracking-wide leading-none">Phase</span>
-                            <span id="game-phase" class="phase-tone font-display text-lg leading-none uppercase" data-phase="discussion">----</span>
+                        <div class="flex items-baseline gap-1.5">
+                            <span class="hud-stat-label">Phase</span>
+                            <span id="game-phase" class="phase-tone font-display text-base leading-none uppercase tracking-wide" data-phase="discussion">----</span>
                         </div>
                     </div>
 
+                    <span class="hud-divider" aria-hidden="true"></span>
+
                     <!-- 3. Joueurs vivants -->
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-sm uppercase tracking-wide leading-none">Vivants</span>
-                        <strong id="alive-count" class="font-mono text-sm font-bold leading-none text-gilt">--</strong>
+                    <div class="hud-stat">
+                        <span class="hud-stat-label">Vivants</span>
+                        <strong id="alive-count" class="hud-stat-value">--</strong>
                     </div>
                 </div>
 
@@ -488,6 +507,12 @@
                                 <h4 class="font-display text-lg text-gold mb-1">Évaluer les personnages</h4>
                                 <p class="text-sm leading-relaxed opacity-85">Avec un compte, à la fin d'une partie gagnée ou perdue, vous pouvez noter chaque personnage de 1 à 5 et ajouter un commentaire. Comme les signalements, vos notes servent uniquement à améliorer les personnages et ne sont jamais transmises aux IA. Le commentaire (votre pseudo y est remplacé par « [joueur] ») est effacé au bout de 6 mois, ou à la suppression de votre compte ; la note est gardée, sans lien avec vous, pour les moyennes.</p>
                             </article>
+                            <article class="codex-card rounded-lg p-3">
+                                <h4 class="font-display text-lg text-gold mb-1">Mentions légales &amp; Responsable de traitement</h4>
+                                <p class="text-sm leading-relaxed opacity-85"><strong>Éditeur / Responsable de traitement :</strong> Projet Lantern Hollow (équipe de formation Simplon — à compléter avec la raison sociale et l'adresse complète avant mise en production).</p>
+                                <p class="text-sm leading-relaxed opacity-85 mt-1"><strong>Hébergeur :</strong> Serveur local en mode démonstration (à compléter avec le nom et les coordonnées de l'hébergeur lors du déploiement).</p>
+                                <p class="text-sm leading-relaxed opacity-85 mt-1"><strong>Contact &amp; exercice des droits RGPD (DPO / Administrateur) :</strong> utilisez l'adresse configurée dans <code>CONTACT_EMAIL</code> (par défaut <code>admin@lantern-hollow.local</code>). Conformément au RGPD, vous disposez des droits d'accès, de rectification, d'effacement, de portabilité et d'opposition, ainsi que du droit d'introduire une réclamation auprès de la CNIL (www.cnil.fr).</p>
+                            </article>
                         </div>
                     </div>
 
@@ -510,12 +535,12 @@
                 <!-- Bas : Liste des joueurs, statuts & notes de soupçon -->
                 <!-- Prend toute la hauteur restante sous l'encadré d'action ; la liste défile. -->
                 <div class="flex-1 min-h-0 px-3 pb-3 pt-2 flex flex-col">
-                    <div class="flex items-baseline justify-between gap-2 mb-2 shrink-0">
-                        <h3 class="font-display text-lg text-gilt">Les convives</h3>
-                        <span id="players-count" class="text-xs opacity-60 whitespace-nowrap"></span>
+                    <div class="players-panel-header flex items-baseline justify-between gap-2 mb-3 shrink-0">
+                        <h3 class="font-display text-lg tracking-wide text-gilt">Les convives</h3>
+                        <span id="players-count" class="players-count-pill whitespace-nowrap"></span>
                     </div>
                     <div id="players-notes-list" class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 pr-1">
-                        <div class="italic text-sm opacity-60">Chargement des joueurs...</div>
+                        <div class="font-sans text-sm italic opacity-70">Chargement des joueurs...</div>
                     </div>
                 </div>
 
@@ -769,6 +794,32 @@
                     <button type="submit" id="report-submit" class="btn-seal btn-blood flex-1">Envoyer</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Mentions légales, RGPD et transparence IA (accessible dès l'écran d'accueil) -->
+    <div id="modal-legal" class="modal-backdrop hidden" data-action="close-legal" data-backdrop>
+        <div class="modal-card w-[560px] max-h-[85vh] flex flex-col" data-tone="gold" role="dialog" aria-modal="true" aria-labelledby="legal-title">
+            <p class="modal-kicker ornament text-center shrink-0">Conformité</p>
+            <h3 id="legal-title" class="modal-title my-2 text-center shrink-0">Mentions légales, RGPD &amp; IA</h3>
+            <div class="flex-1 min-h-0 overflow-y-auto space-y-3 text-sm leading-relaxed pr-1">
+                <article class="codex-card rounded-lg p-3">
+                    <h4 class="font-display text-base text-gold mb-1">Éditeur, hébergeur et contact RGPD</h4>
+                    <p class="opacity-85"><strong>Éditeur / Responsable de traitement :</strong> Équipe Lantern Hollow (projet de formation Simplon — à compléter avec l'identité juridique et l'adresse complète en production).</p>
+                    <p class="opacity-85 mt-1"><strong>Hébergeur :</strong> Exécution locale en démonstration (à compléter avec les coordonnées de l'hébergeur en production).</p>
+                    <p class="opacity-85 mt-1"><strong>Contact / DPO :</strong> adresse définie via <code>CONTACT_EMAIL</code> (par défaut <code>admin@lantern-hollow.local</code>). Vous pouvez exercer vos droits d'accès, de rectification, d'effacement, de portabilité et d'opposition depuis votre tableau de bord ou par e-mail, et saisir la CNIL (www.cnil.fr).</p>
+                </article>
+                <article class="codex-card rounded-lg p-3">
+                    <h4 class="font-display text-base text-gold mb-1">Transparence IA (AI Act) &amp; transferts hors UE</h4>
+                    <p class="opacity-85">Les cinq personnages que vous affrontez sont intégralement pilotés par des intelligences artificielles. Pour générer leurs réponses, votre pseudo et le déroulé de la partie (messages publics/privés, votes, actions) sont transmis aux fournisseurs Groq, Google (Gemini) et OpenRouter, pouvant traiter ces données hors de l'Union européenne. N'écrivez aucune donnée personnelle dans le chat.</p>
+                </article>
+                <article class="codex-card rounded-lg p-3">
+                    <h4 class="font-display text-base text-gold mb-1">Données collectées &amp; durées de conservation</h4>
+                    <p class="opacity-85"><strong>Invité :</strong> seul votre pseudo est utilisé en mémoire pendant la partie ; rien n'est enregistré en base.</p>
+                    <p class="opacity-85 mt-1"><strong>Compte :</strong> pseudo, e-mail, mot de passe chiffré (bcrypt), historique et succès. Conservation automatique : <strong>72 h</strong> si l'e-mail n'est pas confirmé, <strong>6 mois</strong> pour le déroulé détaillé des parties, signalements traités et commentaires d'évaluation, <strong>1 an</strong> pour le registre d'événements et les comptes inactifs (après avertissement à 11 mois). Export JSON et suppression définitive disponibles à tout moment dans le profil.</p>
+                </article>
+            </div>
+            <button type="button" data-action="close-legal" class="btn-seal mt-4 w-full shrink-0">Fermer</button>
         </div>
     </div>
 

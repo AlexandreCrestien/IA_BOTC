@@ -4,6 +4,7 @@ import os
 import random
 import time
 from types import SimpleNamespace
+from weakref import WeakKeyDictionary
 
 import litellm
 from dotenv import load_dotenv
@@ -19,12 +20,14 @@ litellm.drop_params = True
 
 JSON_ATTEMPTS = 2
 
-# Limite de débit, pour toute l'application : un appel à la fois, avec une pause adaptative après chacun.
-# La pause = max(0.1, intervalle_min_provider - durée_réseau) pour respecter les RPM gratuits sans
-# sur-attendre quand l'appel est déjà lent.
-LLM_CONCURRENCY = 1
-CALL_PAUSE_SECONDS = 2.0  # fallback fixe (simulation ou provider inconnu)
-_llm_slot = asyncio.Semaphore(LLM_CONCURRENCY)
+# Limite de débit par fournisseur (configurable via LLM_CONCURRENCY, 1 par fournisseur par défaut) :
+# Gemini (profil capable) et Groq (profil fast) peuvent ainsi répondre en parallèle sans jamais dépasser
+# leurs quotas gratuits respectifs. La pause n'est appliquée qu'avant un nouvel appel trop rapproché :
+# aucune attente inutile après la dernière réponse d'une phase ou pendant que le joueur écrit.
+LLM_CONCURRENCY = max(1, int(os.getenv("LLM_CONCURRENCY", "1")))
+CALL_PAUSE_SECONDS = 2.0  # fallback fixe (simulation ou erreur ; 0 dans les tests pour ne pas attendre)
+_provider_slots: WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Semaphore]] = WeakKeyDictionary()
+_next_allowed_at: dict[str, float] = {}
 
 # Intervalle minimum entre appels par fournisseur = 60 s / RPM_max gratuit.
 # Gemini Flash : 15 RPM → 4 s. Groq : 30 RPM mais limite stricte en pratique → 2 s.
@@ -37,20 +40,33 @@ _PROVIDER_MIN_INTERVAL: dict[str, float] = {
 _DEFAULT_MIN_INTERVAL = 4.0
 
 
-def _min_interval_for(model: str) -> float:
-    for provider, interval in _PROVIDER_MIN_INTERVAL.items():
+def _provider_of(model: str) -> str:
+    for provider in _PROVIDER_MIN_INTERVAL:
         if provider in model:
-            return interval
-    return _DEFAULT_MIN_INTERVAL
+            return provider
+    return "default"
+
+
+def _min_interval_for(model: str) -> float:
+    return _PROVIDER_MIN_INTERVAL.get(_provider_of(model), _DEFAULT_MIN_INTERVAL)
+
+
+def _slot_for(provider: str) -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    slots = _provider_slots.setdefault(loop, {})
+    sem = slots.get(provider)
+    if sem is None:
+        sem = asyncio.Semaphore(LLM_CONCURRENCY)
+        slots[provider] = sem
+    return sem
 
 # Ordre de priorité (voir docs/ai.md, Choix des modèles) : les modèles gratuits d'abord, puis ceux d'OpenRouter,
-# payants, en dernier recours. En déploiement, le client choisira ses propres modèles.
-# Mistral en direct (clé MISTRAL_API_KEY) : essai d'un collègue, désactivé. Décommenter les deux lignes
-# « mistral/mistral-small-latest » ci-dessous pour le remettre en tête (et ajouter la clé au .env).
+# payants, en dernier recours. Groq 20b en tête du profil `fast` (latence faible, cadence 2 s) et Gemini 3.1
+# en tête du profil `capable` (JSON fiable), permettant aux deux fournisseurs de travailler en parallèle.
 FAST_MODELS = [
     # "mistral/mistral-small-latest",
-    "gemini/gemini-3.1-flash-lite",
     "groq/openai/gpt-oss-20b",
+    "gemini/gemini-3.1-flash-lite",
     "groq/openai/gpt-oss-120b",
     "openrouter/mistralai/mistral-small-24b-instruct-2501",
     "openrouter/meta-llama/llama-3.1-8b-instruct",
@@ -146,26 +162,38 @@ async def ask_llm(profile: str, messages: list[dict], **kwargs) -> LLMText:
     """Envoie les messages au premier modèle du profil ("fast" ou "capable") et renvoie le texte,
     avec le modèle qui a répondu (LLMText.model).
 
-    Un seul appel à la fois (voir LLM_CONCURRENCY). La pause après chaque appel est adaptative :
-    max(0.1, intervalle_min_provider - durée_réseau), ce qui respecte les RPM gratuits sans
-    sur-attendre quand l'appel était déjà lent. En cas d'échec : pause fixe CALL_PAUSE_SECONDS.
+    Le débit est cadencé par fournisseur (Gemini et Groq peuvent travailler en parallèle).
+    L'attente anti-quota n'a lieu qu'avant un appel trop rapproché sur le même fournisseur :
+    la réponse est renvoyée immédiatement dès qu'elle arrive (aucune pause inutile en fin de phase).
     Si tous les modèles du profil échouent, l'exception remonte.
     """
     # Poppé ici avant de passer kwargs au routeur, pour ne pas lui envoyer un param inconnu.
     allow_retry = kwargs.pop("_empty_retry", True)
-    async with _llm_slot:
+    slot_key = _provider_of(PROFILES[profile]["models"][0])
+    wait_s = 0.0
+    async with _slot_for(slot_key):
+        if CALL_PAUSE_SECONDS > 0:
+            wait_s = max(0.0, _next_allowed_at.get(slot_key, 0.0) - time.monotonic())
+            if wait_s > 0:
+                await asyncio.sleep(wait_s)
+        t_mono = time.monotonic()
         t0 = time.perf_counter()
         try:
             response = await router.acompletion(model=f"{profile}-1", messages=messages, **kwargs)
         except Exception:
-            await asyncio.sleep(CALL_PAUSE_SECONDS)
+            if CALL_PAUSE_SECONDS > 0:
+                _next_allowed_at[slot_key] = time.monotonic() + CALL_PAUSE_SECONDS
             raise
         network_s = time.perf_counter() - t0
-        pause_s = CALL_PAUSE_SECONDS if SIMULATE_LLM else max(0.1, _min_interval_for(_model_used(response)) - network_s)
-        await asyncio.sleep(pause_s)
-    model = _model_used(response)
-    logger.info("profil=%s modèle=%s réseau=%.2fs pause=%.2fs tokens=%s",
-                profile, model, network_s, pause_s, response.usage.total_tokens)
+        model = _model_used(response)
+        if CALL_PAUSE_SECONDS > 0:
+            interval = CALL_PAUSE_SECONDS if SIMULATE_LLM else _min_interval_for(model)
+            actual_provider = _provider_of(model)
+            deadline = t_mono + interval
+            _next_allowed_at[slot_key] = max(_next_allowed_at.get(slot_key, 0.0), deadline)
+            _next_allowed_at[actual_provider] = max(_next_allowed_at.get(actual_provider, 0.0), deadline)
+    logger.info("profil=%s modèle=%s réseau=%.2fs attente=%.2fs tokens=%s",
+                profile, model, network_s, wait_s, response.usage.total_tokens)
     content = response.choices[0].message.content
     if not content:
         # Certains modèles de raisonnement renvoient un contenu vide quand max_tokens est épuisé.

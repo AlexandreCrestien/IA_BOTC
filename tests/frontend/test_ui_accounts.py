@@ -49,6 +49,7 @@ def open_welcome(page, static_url, **api):
 
 def join_as_guest(page, server):
     page.fill("#welcome-player-id", PLAYER)
+    page.check("#welcome-consent")
     page.press("#welcome-player-id", "Enter")
     expect(page.locator("#screen-game")).to_be_visible()
     server.send(type="game_state", state={"phase": "discussion", "day": 1, "aliveCount": 6, "players": players()})
@@ -108,8 +109,21 @@ def test_register_opens_the_dashboard(page, static_url):
     page.fill("#register-email", "vesper@exemple.fr")
     page.fill("#register-password", "mot-de-passe")
     page.fill("#register-password-confirm", "mot-de-passe")
+    page.check("#register-consent")
     page.click("#register-btn")
     page.wait_for_url("**/dashboard.html")
+
+
+def test_register_requires_rgpd_consent(page, static_url):
+    api = open_welcome(page, static_url)
+    page.click("#welcome-tab-register")
+    page.fill("#register-pseudo", PLAYER)
+    page.fill("#register-email", "vesper@exemple.fr")
+    page.fill("#register-password", "mot-de-passe")
+    page.fill("#register-password-confirm", "mot-de-passe")
+    page.click("#register-btn")
+    expect(page.locator("#register-error")).to_contain_text("RGPD")
+    assert api.sent("POST", "/api/auth/register") == []
 
 
 def test_logged_in_player_is_sent_to_the_dashboard(page, static_url):
@@ -294,6 +308,7 @@ def test_register_sends_the_email(page, static_url):
     page.fill("#register-email", " Vesper@Exemple.fr ")
     page.fill("#register-password", "mot-de-passe")
     page.fill("#register-password-confirm", "mot-de-passe")
+    page.check("#register-consent")
     page.click("#register-btn")
     page.wait_for_url("**/dashboard.html")
     assert api.sent("POST", "/api/auth/register")[0]["email"] == "Vesper@Exemple.fr"

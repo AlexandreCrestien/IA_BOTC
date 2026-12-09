@@ -2,7 +2,9 @@
 Ce que le serveur envoie au front est dans protocol.py ; la partie en cours dans session.py."""
 import json
 import logging
+import os
 from typing import Awaitable, Callable, Optional
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -10,6 +12,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from backend.accounts.service import user_from_token
 from backend.accounts.tokens import COOKIE_NAME
 from backend.db import User, get_session
+from backend.mail import app_url
 from backend.server import game_runner
 from backend.server.connection_manager import manager
 from backend.server.protocol import (
@@ -47,6 +50,38 @@ SKIPPABLE = {"public_message": None, "private_message": None, "private_partners"
 
 # Code de fermeture WebSocket quand la connexion est refusée (le front affiche le motif sur l'accueil)
 CLOSE_REFUSED = 4001
+# Code standard RFC 6455 (Policy Violation) pour une origine WebSocket non autorisée (CSWSH)
+CLOSE_POLICY_VIOLATION = 1008
+
+
+def _allowed_origins() -> set[str]:
+    """Origines explicitement autorisées (ALLOWED_ORIGINS dans .env, séparées par des virgules)."""
+    raw = os.getenv("ALLOWED_ORIGINS", "")
+    return {item.strip().rstrip("/") for item in raw.split(",") if item.strip()}
+
+
+def _is_origin_allowed(websocket: WebSocket) -> bool:
+    """Vérifie l'en-tête Origin sur le WebSocket (protection CSWSH).
+    - Sans en-tête Origin (client non-navigateur / tests) : autorisé.
+    - Si ALLOWED_ORIGINS est défini : l'origine doit figurer dans cette liste.
+    - Sinon : même origine que l'en-tête Host du serveur ou que APP_URL."""
+    origin = websocket.headers.get("origin")
+    if not origin:
+        return True
+    normalized = origin.strip().rstrip("/")
+    parsed = urlparse(normalized)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+
+    explicit = _allowed_origins()
+    if explicit:
+        return normalized in explicit
+
+    host = (websocket.headers.get("host") or "").strip().lower()
+    if host and parsed.netloc.lower() == host:
+        return True
+    configured = urlparse(app_url())
+    return bool(configured.netloc) and parsed.scheme == configured.scheme and parsed.netloc.lower() == configured.netloc.lower()
 
 
 async def _error(session: GameSession, text: str) -> None:
@@ -240,7 +275,7 @@ async def _handle(player_id: str, raw_data: str) -> None:
         # Champ et type d'erreur seulement, sans la valeur reçue (contenu d'un message)
         logger.warning("Action non valide reçue de %s : %s", player_id,
                        [(err["loc"], err["type"]) for err in e.errors()])
-        await manager.send_to_player(player_id, Error(data=f"Action non valide : {e.errors()}").model_dump())
+        await manager.send_to_player(player_id, Error(data="Action non valide.").model_dump())
         return
 
     # Seulement le type d'action : jamais son contenu (messages, commentaires), qui peut contenir des données personnelles
@@ -255,6 +290,12 @@ async def _handle(player_id: str, raw_data: str) -> None:
 @router.websocket("/ws/{player_id}")
 async def websocket_endpoint(websocket: WebSocket, player_id: str):
     """Endpoint WebSocket du joueur. URL de connexion : ws://<serveur>/ws/<pseudo>"""
+    if not _is_origin_allowed(websocket):
+        logger.warning("Connexion WebSocket refusée pour %s : origine non autorisée (%r)",
+                       player_id, websocket.headers.get("origin"))
+        await websocket.close(code=CLOSE_POLICY_VIOLATION)
+        return
+
     # Refus (pseudo invalide, partie d'un autre joueur) : on accepte avant de refermer,
     # sinon le navigateur ne peut pas lire le motif du refus.
     user = _connected_user(websocket)
@@ -270,6 +311,7 @@ async def websocket_endpoint(websocket: WebSocket, player_id: str):
     await manager.send_to_player(player_id, Connected().model_dump())
 
     # Nouvelle partie, ou reprise de la partie en cours
+    previous = current_session()
     refusal = game_runner.ensure_started(player_id, user)
     if refusal is not None:  # cas limite : un autre joueur a lancé une partie entre-temps
         await websocket.close(code=CLOSE_REFUSED, reason=refusal)
@@ -277,7 +319,10 @@ async def websocket_endpoint(websocket: WebSocket, player_id: str):
         return
     session = current_session()
     if session is not None and session.human_id == player_id:
-        await _resume(session)
+        if session is previous:
+            await _resume(session)
+        elif session.guest_token is not None:
+            await send(session.human_id, GuestSession(guest_token=session.guest_token))
 
     try:
         while True:

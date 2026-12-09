@@ -28,6 +28,14 @@ function joinGame(pseudo = null) {
         input.focus();
         return;
     }
+    if (pseudo === null) {
+        const consent = document.getElementById('welcome-consent');
+        if (consent && !consent.checked) {
+            showWelcomeError("Veuillez confirmer avoir pris connaissance des informations IA et RGPD.");
+            consent.focus();
+            return;
+        }
+    }
 
     showWelcomeError(null);
     setJoinButtonLoading(true);

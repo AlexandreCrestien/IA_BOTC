@@ -47,8 +47,14 @@ _sessions = sessionmaker(expire_on_commit=False)
 
 
 def database_url(url: Optional[str] = None) -> str:
-    """Adresse de la base : celle donnée, sinon DATABASE_URL, sinon le fichier SQLite par défaut."""
-    return url or os.getenv("DATABASE_URL") or DEFAULT_URL
+    """Adresse de la base : celle donnée, sinon DATABASE_URL, sinon le fichier SQLite par défaut.
+    Normalise postgres:// et postgresql:// vers postgresql+psycopg:// (compatible Neon / Render)."""
+    raw = (url or os.getenv("DATABASE_URL") or DEFAULT_URL).strip()
+    if raw.startswith("postgres://"):
+        return "postgresql+psycopg://" + raw.removeprefix("postgres://")
+    if raw.startswith("postgresql://"):
+        return "postgresql+psycopg://" + raw.removeprefix("postgresql://")
+    return raw
 
 
 def _create_engine(url: str) -> Engine:

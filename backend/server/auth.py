@@ -6,8 +6,9 @@ protègent les autres routes (administration, statistiques…).
 """
 import asyncio
 import logging
+import os
 import time
-from collections import defaultdict, deque
+from collections import deque
 from typing import Iterator, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -20,7 +21,7 @@ from backend.accounts.service import AccountError
 from backend.accounts.tokens import COOKIE_NAME, TOKEN_LIFETIME, create_token
 from backend.db import User, get_session
 from backend.db.models import utcnow
-from backend.mail import mask_email, send_mail
+from backend.mail import app_url, mask_email, send_mail
 from backend.server.account_removal import remove_account
 from backend.server.game_records import claim_guest_game
 from backend.server.session import current_session
@@ -36,6 +37,7 @@ EMAIL_VERIFIED = "Adresse e-mail confirmée."
 ADMIN_ONLY = "Accès réservé à l'administrateur."
 BAD_CREDENTIALS = "Identifiant ou mot de passe incorrect."
 TOO_MANY_ATTEMPTS = "Trop de tentatives de connexion. Réessayez dans quelques minutes."
+TOO_MANY_REGISTRATIONS = "Trop d'inscriptions depuis cette adresse. Réessayez plus tard."
 PSEUDO_LOCKED = "Impossible de changer de pseudo pendant une partie en cours."
 # Même réponse que l'adresse existe ou non : la page ne révèle pas qui a un compte
 RESET_REQUESTED = ("Si un compte existe avec cette adresse, un e-mail vient d'y être envoyé avec un lien "
@@ -80,26 +82,49 @@ def admin_user(user: User = Depends(current_user)) -> User:
 # --- Limitation des tentatives de connexion -------------------------------------------
 
 class LoginLimiter:
-    """Au-delà de MAX_FAILURES échecs en WINDOW secondes pour un même compte, la connexion est
-    refusée jusqu'à ce que les plus anciens échecs sortent de la fenêtre (protection contre
-    l'essai de mots de passe en série). Un succès efface les échecs. Gardé en mémoire."""
+    """Au-delà de MAX_FAILURES échecs en WINDOW secondes pour une même clé (compte ou IP), l'accès est
+    refusé jusqu'à ce que les plus anciens échecs sortent de la fenêtre (protection contre
+    l'essai de mots de passe en série et le spam). Taille bornée à MAX_KEYS en mémoire."""
     MAX_FAILURES = 5
     WINDOW = 300
+    MAX_KEYS = 10_000
 
     def __init__(self):
-        self.failures: dict[str, deque[float]] = defaultdict(deque)
+        self.failures: dict[str, deque[float]] = {}
+
+    def _prune_key(self, key: str, now: float) -> deque[float] | None:
+        attempts = self.failures.get(key)
+        if attempts is None:
+            return None
+        while attempts and now - attempts[0] > self.WINDOW:
+            attempts.popleft()
+        if not attempts:
+            self.failures.pop(key, None)
+            return None
+        return attempts
+
+    def _purge_expired(self, now: float) -> None:
+        for key in list(self.failures):
+            self._prune_key(key, now)
 
     def _recent(self, key: str) -> deque[float]:
-        attempts = self.failures[key]
-        while attempts and time.monotonic() - attempts[0] > self.WINDOW:
-            attempts.popleft()
-        return attempts
+        return self._prune_key(key, time.monotonic()) or deque()
 
     def blocked(self, key: str) -> bool:
         return len(self._recent(key)) >= self.MAX_FAILURES
 
     def failed(self, key: str) -> None:
-        self._recent(key).append(time.monotonic())
+        now = time.monotonic()
+        attempts = self._prune_key(key, now)
+        if attempts is None:
+            if len(self.failures) >= self.MAX_KEYS:
+                self._purge_expired(now)
+            if len(self.failures) >= self.MAX_KEYS:
+                oldest_key = next(iter(self.failures))
+                self.failures.pop(oldest_key, None)
+            attempts = deque()
+            self.failures[key] = attempts
+        attempts.append(now)
 
     def succeeded(self, key: str) -> None:
         self.failures.pop(key, None)
@@ -112,9 +137,44 @@ class ResetLimiter(LoginLimiter):
     WINDOW = 900
 
 
+class IpLoginLimiter(LoginLimiter):
+    """Échecs de connexion par adresse IP : limite le bourrage d'identifiants sur plusieurs comptes."""
+    MAX_FAILURES = 20
+    WINDOW = 300
+
+
+class IpResetLimiter(LoginLimiter):
+    """Demandes de réinitialisation par adresse IP : limite le spam SMTP sur plusieurs adresses."""
+    MAX_FAILURES = 10
+    WINDOW = 900
+
+
+class RegisterLimiter(LoginLimiter):
+    """Inscriptions par adresse IP : 10 au plus en 15 minutes (limite le spam de comptes et d'e-mails)."""
+    MAX_FAILURES = 10
+    WINDOW = 900
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client and request.client.host else "unknown"
+
+
+def _cookie_secure() -> bool:
+    """Cookie Secure : explicite via COOKIE_SECURE, sinon True automatiquement quand APP_URL est en HTTPS."""
+    raw = os.getenv("COOKIE_SECURE", "").strip().lower()
+    if raw in ("1", "true", "yes"):
+        return True
+    if raw in ("0", "false", "no"):
+        return False
+    return app_url().startswith("https://")
+
+
 login_limiter = LoginLimiter()
+ip_login_limiter = IpLoginLimiter()
 reset_limiter = ResetLimiter()
+ip_reset_limiter = IpResetLimiter()
 verification_limiter = ResetLimiter()
+register_limiter = RegisterLimiter()
 
 
 # --- Schémas --------------------------------------------------------------------------
@@ -213,7 +273,7 @@ def set_login_cookie(response: Response, user: User) -> None:
     response.set_cookie(
         COOKIE_NAME, create_token(user.id, user.token_version),
         max_age=int(TOKEN_LIFETIME.total_seconds()), httponly=True, samesite="lax",
-        secure=False,  # serveur local en HTTP ; à passer à True derrière HTTPS
+        secure=_cookie_secure(),
         path="/",
     )
 
@@ -225,10 +285,15 @@ def _refuse(error: AccountError):
 # --- Routes ---------------------------------------------------------------------------
 
 @router.post("/auth/register", status_code=status.HTTP_201_CREATED)
-async def register(body: Registration, response: Response, db: Session = Depends(db_session)) -> LoginOut:
+async def register(body: Registration, request: Request, response: Response,
+                   db: Session = Depends(db_session)) -> LoginOut:
     """Crée le compte, envoie le lien de vérification de l'adresse et connecte le joueur
     (avec guest_token : rattache aussi sa partie d'invité). Jusqu'à la vérification, le tableau de bord
     et les nouvelles parties avec ce compte sont bloqués."""
+    ip_key = f"ip:{_client_ip(request)}"
+    if register_limiter.blocked(ip_key):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY_REGISTRATIONS)
+    register_limiter.failed(ip_key)
     try:
         user = service.register(db, body.pseudo, body.password, body.email)
     except AccountError as error:
@@ -239,16 +304,19 @@ async def register(body: Registration, response: Response, db: Session = Depends
 
 
 @router.post("/auth/login")
-def login(body: Credentials, response: Response, db: Session = Depends(db_session)) -> LoginOut:
+def login(body: Credentials, request: Request, response: Response,
+          db: Session = Depends(db_session)) -> LoginOut:
     """Connexion avec le pseudo ou l'adresse e-mail."""
-    # Échecs comptés par compte : alterner pseudo et e-mail ne donne pas plus d'essais
+    # Échecs comptés par compte et par IP : alterner pseudo et e-mail ne donne pas plus d'essais
     target = service.find_by_login(db, body.login)
     key = f"compte:{target.id}" if target is not None else f"inconnu:{body.login.strip().casefold()}"
-    if login_limiter.blocked(key):
+    ip_key = f"ip:{_client_ip(request)}"
+    if login_limiter.blocked(key) or ip_login_limiter.blocked(ip_key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, TOO_MANY_ATTEMPTS)
     user = service.authenticate(db, body.login, body.password)
     if user is None:
         login_limiter.failed(key)
+        ip_login_limiter.failed(ip_key)
         # Adresse masquée : les journaux ne gardent pas les adresses e-mail en clair
         shown = mask_email(body.login) if "@" in body.login else body.login
         logger.warning("Échec de connexion pour %r", shown)
@@ -260,15 +328,17 @@ def login(body: Credentials, response: Response, db: Session = Depends(db_sessio
 
 @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(response: Response) -> None:
-    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="lax")
+    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=_cookie_secure())
 
 
 @router.post("/auth/forgot-password")
-async def forgot_password(body: ForgotPassword, db: Session = Depends(db_session)) -> dict:
+async def forgot_password(body: ForgotPassword, request: Request, db: Session = Depends(db_session)) -> dict:
     """Envoie un lien pour choisir un nouveau mot de passe. Réponse identique que l'adresse existe ou non."""
     email = service.normalize_email(body.email)
-    if not reset_limiter.blocked(email):
+    ip_key = f"ip:{_client_ip(request)}"
+    if not reset_limiter.blocked(email) and not ip_reset_limiter.blocked(ip_key):
         reset_limiter.failed(email)  # chaque demande compte
+        ip_reset_limiter.failed(ip_key)
         user = service.find_by_email(db, email)
         # Jamais de lien vers une adresse non vérifiée : une faute de frappe donnerait le compte à un inconnu
         if user is not None and user.email_verified:
@@ -377,5 +447,5 @@ async def delete_my_account(body: AccountDeletion, response: Response, user: Use
         await remove_account(db, user, reason="à sa demande")
     except AccountError as error:
         _refuse(error)
-    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="lax")
+    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=_cookie_secure())
 

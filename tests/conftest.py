@@ -68,14 +68,25 @@ def db():
 
 @pytest.fixture(autouse=True)
 def reset_login_limiter():
-    """Les échecs de connexion et les demandes de mot de passe oublié sont gardés en mémoire par le serveur :
+    """Les échecs de connexion, inscriptions et demandes d'e-mails sont gardés en mémoire par le serveur :
     on repart de zéro à chaque test."""
-    from backend.server.auth import login_limiter, reset_limiter
-    for limiter in (login_limiter, reset_limiter):
+    from backend.ai import llm_client
+    from backend.server.auth import (
+        ip_login_limiter,
+        ip_reset_limiter,
+        login_limiter,
+        register_limiter,
+        reset_limiter,
+        verification_limiter,
+    )
+    limiters = (login_limiter, ip_login_limiter, reset_limiter, ip_reset_limiter, verification_limiter, register_limiter)
+    for limiter in limiters:
         limiter.failures.clear()
+    llm_client._next_allowed_at.clear()
     yield
-    for limiter in (login_limiter, reset_limiter):
+    for limiter in limiters:
         limiter.failures.clear()
+    llm_client._next_allowed_at.clear()
 
 
 @pytest.fixture(autouse=True)

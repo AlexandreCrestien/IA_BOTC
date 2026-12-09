@@ -16,6 +16,8 @@ const CLICK_ACTIONS = {
     'open-codex':     () => openCodexModal(),
     'close-codex':    () => closeCodexModal(),
     'codex-tab':      el => switchCodexTab(el.dataset.tab),
+    'open-legal':     () => openModal('modal-legal'),
+    'close-legal':    () => closeModal('modal-legal'),
     'close-role-reveal': () => closeRoleRevealModal(),
     'accept-whisper':    () => answerAgentWhisper(true),
     'refuse-whisper':    () => answerAgentWhisper(false),
@@ -122,6 +124,7 @@ document.getElementById('chat-input').addEventListener('keydown', (event) => {
 document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
         closeCodexModal();
+        closeModal('modal-legal');
         toggleGameMenu(false);
         closeAccountModal();
         closeModal('modal-abandon');

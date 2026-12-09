@@ -84,13 +84,17 @@ function renderRoundTable() {
         const isMe = p.id === playerId;
         const isAlive = p.alive !== false;
         const initial = escapeHtml((p.name || '?').trim().charAt(0).toUpperCase());
+        const portrait = getPortraitUrl(p.id);
         const label = escapeHtml(p.name) + (isMe ? ' (vous)' : '') + (isAlive ? '' : ' (mort)');
 
         // Le siège est centré sur la bulle ; le nom est accroché en dessous sans décaler la bulle.
         return `
             <div class="seat ${isMe ? 'is-me' : ''} ${isAlive ? '' : 'is-dead'} pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2"
                  style="left: ${left}%; top: ${top}%;" title="${label}">
-                <div class="seat-avatar flex size-12 sm:size-14 items-center justify-center rounded-full font-display text-lg">${initial}</div>
+                <div class="seat-avatar relative overflow-hidden flex size-12 sm:size-14 items-center justify-center rounded-full font-display text-lg">
+                    <span>${initial}</span>
+                    ${portrait ? `<img src="${portrait}" alt="" class="avatar-img" loading="lazy" onerror="this.remove()">` : ''}
+                </div>
                 <span class="seat-name absolute left-1/2 top-full mt-1 w-32 sm:w-36 -translate-x-1/2 line-clamp-2 text-center leading-tight px-1 text-xs sm:text-sm font-medium">${label}</span>
             </div>
         `;
