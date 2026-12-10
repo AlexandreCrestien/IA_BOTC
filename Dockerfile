@@ -1,7 +1,7 @@
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 
 # Utilisateur non-root (UID 1000) pour exécuter le conteneur de manière sécurisée
-RUN useradd -m -u 1000 user
+RUN useradd -m -u 1000 user && mkdir -p /home/user/app && chown -R user:user /home/user/app
 USER user
 
 WORKDIR /home/user/app
