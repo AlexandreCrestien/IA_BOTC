@@ -156,6 +156,9 @@ class RegisterLimiter(LoginLimiter):
 
 
 def _client_ip(request: Request) -> str:
+    forwarded = (request.headers.get("x-forwarded-for") or "").strip()
+    if forwarded:
+        return forwarded.split(",")[0].strip()
     return request.client.host if request.client and request.client.host else "unknown"
 
 
@@ -336,16 +339,20 @@ async def forgot_password(body: ForgotPassword, request: Request, db: Session = 
     """Envoie un lien pour choisir un nouveau mot de passe. Réponse identique que l'adresse existe ou non."""
     email = service.normalize_email(body.email)
     ip_key = f"ip:{_client_ip(request)}"
-    if not reset_limiter.blocked(email) and not ip_reset_limiter.blocked(ip_key):
-        reset_limiter.failed(email)  # chaque demande compte
-        ip_reset_limiter.failed(ip_key)
-        user = service.find_by_email(db, email)
-        # Jamais de lien vers une adresse non vérifiée : une faute de frappe donnerait le compte à un inconnu
-        if user is not None and user.email_verified:
-            token = service.create_reset_token(db, user)
-            minutes = int(service.RESET_TOKEN_LIFETIME.total_seconds() // 60)
-            subject, text = emails.password_reset(user.pseudo, token, minutes)
-            await asyncio.to_thread(send_mail, user.email, subject, text)  # SMTP : sans bloquer le serveur
+    if reset_limiter.blocked(email) or ip_reset_limiter.blocked(ip_key):
+        logger.info("Mot de passe oublié ignoré (rate-limit) pour %s", mask_email(email))
+        return {"message": RESET_REQUESTED}
+    reset_limiter.failed(email)  # chaque demande compte
+    ip_reset_limiter.failed(ip_key)
+    user = service.find_by_email(db, email)
+    # Jamais de lien vers une adresse non vérifiée : une faute de frappe donnerait le compte à un inconnu
+    if user is None or not user.email_verified:
+        logger.info("Mot de passe oublié ignoré (compte inconnu ou e-mail non vérifié) pour %s", mask_email(email))
+        return {"message": RESET_REQUESTED}
+    token = service.create_reset_token(db, user)
+    minutes = int(service.RESET_TOKEN_LIFETIME.total_seconds() // 60)
+    subject, text = emails.password_reset(user.pseudo, token, minutes)
+    await asyncio.to_thread(send_mail, user.email, subject, text)  # SMTP : sans bloquer le serveur
     return {"message": RESET_REQUESTED}
 
 

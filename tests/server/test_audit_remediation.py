@@ -431,3 +431,28 @@ def test_llm_client_returns_immediately_without_post_call_sleep(monkeypatch):
     assert reply == "Salut !"
     assert slept == []  # aucune pause bloquante après un appel isolé
 
+
+def test_client_ip_uses_x_forwarded_for_behind_cloud_run_proxy(clean_server):
+    with TestClient(app) as client:
+        for i in range(IpLoginLimiter.MAX_FAILURES):
+            resp = client.post(
+                "/api/auth/login",
+                json={"login": f"inconnu_xff_{i}", "password": "mauvais"},
+                headers={"X-Forwarded-For": "203.0.113.10, 169.254.169.126"},
+            )
+            assert resp.status_code == 401
+        blocked = client.post(
+            "/api/auth/login",
+            json={"login": "autre_xff", "password": "mauvais"},
+            headers={"X-Forwarded-For": "203.0.113.10, 169.254.169.126"},
+        )
+        assert blocked.status_code == 429
+        # Un autre joueur derrière le même proxy Cloud Run n'est pas bloqué
+        other_player = client.post(
+            "/api/auth/login",
+            json={"login": "autre_xff", "password": "mauvais"},
+            headers={"X-Forwarded-For": "203.0.113.20, 169.254.169.126"},
+        )
+        assert other_player.status_code == 401
+
+
